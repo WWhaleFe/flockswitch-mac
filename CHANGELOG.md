@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.2 - 2026-12-01
+
+- Fix: typing on this Mac from another computer's keyboard came out in English even with a Korean input method such as Gureum in Korean mode (since 2.5.0). 2.5.0 set the characters on every key it put in, and a key carrying characters skips the input method and types them as they are. Keys now go in with only the key and its modifiers, as from a real keyboard, so the input method composes Korean. Letters that need Shift (ㄲ ㄸ ㅃ ㅆ ㅉ ㅒ ㅖ) were checked with Gureum too.
+
 ## 2.5.1 - 2026-11-28
 
 - Fix: the key mapping check box on the Keyboard page made the page wider than the window, cutting off text on the right.
