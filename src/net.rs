@@ -53,7 +53,6 @@ extern "C" {
         z: i32,
     ) -> Ref;
     fn CGEventPost(tap: u32, event: Ref);
-    fn CGEventKeyboardSetUnicodeString(event: Ref, length: usize, string: *const u16);
     fn CGAssociateMouseAndMouseCursorPosition(connected: u32) -> i32;
     fn CGDisplayHideCursor(display: u32) -> i32;
     fn CGDisplayShowCursor(display: u32) -> i32;
@@ -656,8 +655,6 @@ extern "C" {
     fn fs_caps_start(callback: unsafe extern "C" fn(Ref, bool, u64), context: Ref) -> Ref;
     fn fs_caps_stop(handle: Ref);
     fn fs_input_source_toggle();
-    fn fs_key_layout_watch();
-    fn fs_key_chars(keycode: u16, flags: u64, out: *mut u16, max: i32) -> i32;
 }
 struct CapsMonitor(Ref);
 impl Drop for CapsMonitor { fn drop(&mut self) { unsafe { fs_caps_stop(self.0); } } }
@@ -920,14 +917,7 @@ impl Platform for MacPlatform {
         }
     }
     fn inject(&self, ev: &InputEvent) {
-        static LAYOUT: std::sync::Once = std::sync::Once::new();
-        LAYOUT.call_once(|| unsafe { fs_key_layout_watch() });
         let mut s = self.injection.lock().unwrap();
-        // A letter, digit or sign key: its characters are set for the modifiers held.
-        let typed = match *ev {
-            InputEvent::Key { usage, .. } if !(0xe0..=0xe7).contains(&usage) => keymap::hid_to_mac(usage),
-            _ => None,
-        };
         // Input injection continues even while Logitech owns the screen edges.
         let (x, y) = crate::edge::platform::cursor().unwrap_or((0.0, 0.0));
         let event = unsafe {
@@ -1013,14 +1003,10 @@ impl Platform for MacPlatform {
                     .zip(MODIFIERS)
                     .filter(|(held, _)| **held)
                     .fold(0, |f, (_, (_, bit, group))| f | bit | group);
+                // A key event carries no characters of its own: an input method (Gureum,
+                // 2-Set Korean) composes from the key code and these flags, and a key with
+                // characters set on it skips the input method and types them as they are.
                 CGEventSetFlags(event, flags);
-                if let Some(key) = typed {
-                    let mut chars = [0u16; 8];
-                    let n = fs_key_chars(key, flags, chars.as_mut_ptr(), chars.len() as i32);
-                    if n > 0 {
-                        CGEventKeyboardSetUnicodeString(event, n as usize, chars.as_ptr());
-                    }
-                }
                 CGEventPost(0, event);
                 CFRelease(event);
             }
