@@ -853,8 +853,8 @@ mod owner_tests {
         for enabled in [false, true] {
             for network in [false, true] {
                 for edges in [false, true] {
-                    let mut c = crate::config::Config::default();
-                    c.enabled = enabled; c.network.on = network; c.edges.on = edges;
+                    let mut c = crate::config::Config { enabled, ..Default::default() };
+                    c.network.on = network; c.edges.on = edges;
                     c.edges.right = 2; c.network.notice_accepted = true; c.network.cross_delay_ms = 500;
                     assert_eq!(edge_activity(&c), (enabled && edges, network && !edges));
                     c.edges.right = 0;
