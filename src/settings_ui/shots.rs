@@ -95,8 +95,7 @@ fn cell(id: &str, col: u8, row: u8) -> Cell {
 /// The demo settings: this computer as master with two computers side by side to its
 /// right (so that crossing from one to the other shows) and a phone below it.
 pub(super) fn demo_config() -> Config {
-    let mut cfg = Config::default();
-    cfg.language = language().into();
+    let mut cfg = Config { language: language().into(), ..Config::default() };
     let net = &mut cfg.network;
     net.on = true;
     net.notice_accepted = true;
