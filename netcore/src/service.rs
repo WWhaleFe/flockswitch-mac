@@ -80,6 +80,7 @@ enum Command {
     Request(Request),
     Cross(Side, f64),
     Reconnect,
+    OfferClipboard,
     KeyRules(std::collections::BTreeMap<String, DirRules>),
     ClockJump(Duration),
     /// Something arrived that the idle loop must look at now.
@@ -260,6 +261,11 @@ impl Service {
     /// and browse for computers again. Apps call this on wake and unlock.
     pub fn reconnect(&self) -> Result<()> {
         self.tx.send(Command::Reconnect).context("service stopped")
+    }
+    /// Send the clipboard made available through Platform by the app to the active peer
+    /// or connected master. The app should update its clipboard data before calling this.
+    pub fn offer_clipboard(&self) -> Result<()> {
+        self.tx.send(Command::OfferClipboard).context("service stopped")
     }
     /// Send edited key rules: a master saves and hands them on, a sub sends them to its master.
     /// A sub's message is a partial update: the master merges only the pairs in it into its
@@ -752,6 +758,7 @@ impl Control {
                     Ok(Command::Config(c)) => self.update(c),
                     Ok(Command::Cross(side, pos)) => self.cross_on_request(side, pos),
                     Ok(Command::Reconnect) => self.reconnect(None),
+                    Ok(Command::OfferClipboard) => self.offer_clipboard(),
                     Ok(Command::KeyRules(keys)) => self.key_rules_edited(keys),
                     Ok(Command::ClockJump(by)) => self.skew += by,
                     Ok(Command::Wake) => {}
@@ -2212,6 +2219,20 @@ impl Control {
             if status.me.error.as_ref() == Some(&error) { status.me.error = None; }
         }
     }
+    fn offer_clipboard(&mut self) {
+        let peer = match self.config.role {
+            Role::Sub => self.config.peers.iter()
+                .find(|p| p.role == Role::Master && !p.via_master && self.links.contains_key(&p.id))
+                .map(|p| p.id.clone()),
+            Role::Master => match &self.state {
+                State::Controlling { peer, .. } => Some(peer.clone()),
+                _ => None,
+            },
+        };
+        if let Some(peer) = peer {
+            self.send_clipboard(&peer);
+        }
+    }
     fn relay_clipboard(&mut self, from: &str) {
         if let State::Controlling { peer, .. } = &self.state {
             if peer != from {
@@ -2844,10 +2865,11 @@ impl Control {
             let mut files = self.platform.clipboard_files();
             files.truncate(crate::transfer::MAX_FILES);
             files.shrink_to_fit();
-            // Android cannot use files: text and images still go.
-            let android = self.links[peer].os == Os::Android;
+            // Older Android peers cannot use files: text and images still go.
+            let legacy_android = self.links[peer].os == Os::Android
+                && !self.links[peer].features.iter().any(|f| f == "android-files");
             let had_files = !files.is_empty();
-            if android { files.clear(); }
+            if legacy_android { files.clear(); }
             if !files.is_empty() {
                 let id = self.take_transfer_id();
                 self.file_jobs.submit(files::Job {
@@ -2856,8 +2878,8 @@ impl Control {
                 });
                 return;
             }
-            // Files on the clipboard bring an icon image along: for Android that is not content.
-            let png = if android && had_files { None } else { self.platform.clipboard_image_png() };
+            // Files bring an icon image along that older Android peers cannot use.
+            let png = if legacy_android && had_files { None } else { self.platform.clipboard_image_png() };
             if let Some(png) = png {
                 let sig = clip_sig(b"image", &[&png]);
                 if !self.clip_wanted(peer, &sig) {
@@ -3038,10 +3060,6 @@ impl Control {
             ClipKind::Text => "text",
         };
         if !self.config.receives_clipboard() {
-            return;
-        }
-        // Android has no place for files: refuse them without downloading.
-        if kind == ClipKind::Files && self.platform.os() == Os::Android {
             return;
         }
         if self.config.share_clipboard {
@@ -4038,6 +4056,102 @@ mod tests {
     }
 
     #[test]
+    fn service_offer_clipboard_queues_command_and_reports_stopped_service() {
+        let r = rig(Role::Sub);
+        let service = Service {
+            tx: r.c.wake.clone(), status: r.c.status.clone(), thread: Mutex::new(None),
+        };
+        service.offer_clipboard().unwrap();
+        assert!(matches!(r.c.rx.try_recv(), Ok(Command::OfferClipboard)));
+        drop(r);
+        assert_eq!(service.offer_clipboard().unwrap_err().to_string(), "service stopped");
+    }
+
+    #[test]
+    fn sub_offers_clipboard_to_master_in_local_and_controlled_states_once() {
+        for local in [true, false] {
+            let mut r = rig(Role::Sub);
+            r.p.android.store(true, Ordering::Relaxed);
+            r.c.config.peers.push(peer(MASTER, Role::Master));
+            let rx = link(&mut r.c, MASTER, Role::Master);
+            if !local { controlled(&mut r.c, MASTER); }
+            *r.p.text.lock().unwrap() = Some("offered text".into());
+            rx.try_iter().for_each(drop);
+            r.c.offer_clipboard();
+            r.c.offer_clipboard();
+            let clips: Vec<_> = rx.try_iter().filter_map(|m| match m {
+                Msg::Clipboard { text } => Some(text),
+                _ => None,
+            }).collect();
+            assert_eq!(clips, ["offered text"]);
+        }
+    }
+
+    #[test]
+    fn offered_android_text_reaches_second_android_now_or_on_next_crossing() {
+        for local in [true, false] {
+            for relay in [true, false] {
+                let mut sub = rig(Role::Sub);
+                sub.p.android.store(true, Ordering::Relaxed);
+                sub.c.config.peers.push(peer(MASTER, Role::Master));
+                let upstream = link(&mut sub.c, MASTER, Role::Master);
+                upstream.try_iter().for_each(drop);
+                *sub.p.text.lock().unwrap() = Some("android text".into());
+
+                let mut master = rig(Role::Master);
+                master.c.config.clipboard_relay = relay;
+                master.c.config.peers.extend([peer(SUB, Role::Sub), peer(OTHER, Role::Sub)]);
+                let _from = link(&mut master.c, SUB, Role::Sub);
+                let downstream = link(&mut master.c, OTHER, Role::Sub);
+                master.c.links.get_mut(SUB).unwrap().os = Os::Android;
+                master.c.links.get_mut(OTHER).unwrap().os = Os::Android;
+                downstream.try_iter().for_each(drop);
+                if !local { controlling(&mut master.c, OTHER); }
+                sub.c.offer_clipboard();
+                let offered = upstream.try_iter().find(|m| matches!(m, Msg::Clipboard { .. })).unwrap();
+                message(&mut master.c, SUB, offered);
+                assert_eq!(master.p.text.lock().unwrap().as_deref(), Some("android text"));
+                if local {
+                    assert!(!downstream.try_iter().any(|m| matches!(m, Msg::Clipboard { .. })));
+                    master.c.cross_to(OTHER.into(), Side::Right, exit_at(0.5));
+                }
+                let clips: Vec<_> = downstream.try_iter().filter_map(|m| match m {
+                    Msg::Clipboard { text } => Some(text),
+                    _ => None,
+                }).collect();
+                assert_eq!(clips, if relay { vec!["android text"] } else { vec![] });
+            }
+        }
+    }
+
+    #[test]
+    fn offer_clipboard_respects_sharing_connection_and_master_state() {
+        for role in [Role::Master, Role::Sub] {
+            let mut r = rig(role);
+            let (id, remote_role) = if role == Role::Sub { (MASTER, Role::Master) } else { (SUB, Role::Sub) };
+            *r.p.text.lock().unwrap() = Some("offered".into());
+            r.c.offer_clipboard();
+            r.c.config.peers.push(peer(id, remote_role));
+            r.c.offer_clipboard();
+            let rx = link(&mut r.c, id, remote_role);
+            rx.try_iter().for_each(drop);
+            r.c.config.share_clipboard = false;
+            controlling(&mut r.c, id);
+            r.c.offer_clipboard();
+            assert!(!rx.try_iter().any(|m| matches!(m, Msg::Clipboard { .. })));
+            r.c.config.share_clipboard = true;
+            r.c.state = State::Local;
+            if role == Role::Master {
+                r.c.offer_clipboard();
+                assert!(!rx.try_iter().any(|m| matches!(m, Msg::Clipboard { .. })));
+                controlling(&mut r.c, id);
+            }
+            r.c.offer_clipboard();
+            assert!(rx.try_iter().any(|m| matches!(m, Msg::Clipboard { text } if text == "offered")));
+        }
+    }
+
+    #[test]
     fn received_inline_clipboard_follows_control_and_respects_relay_switch() {
         for relay in [true, false] {
             let mut r = rig(Role::Master);
@@ -4516,11 +4630,12 @@ mod tests {
     }
 
     #[test]
-    fn files_are_not_sent_to_android_but_text_is() {
+    fn legacy_android_gets_text_and_new_android_gets_files() {
         let mut r = rig(Role::Master);
         r.c.config.peers.push(peer(SUB, Role::Sub));
         let rx = link(&mut r.c, SUB, Role::Sub);
         r.c.links.get_mut(SUB).unwrap().os = Os::Android;
+        r.c.links.get_mut(SUB).unwrap().features.retain(|f| f != "android-files");
         let path = r.dir.join("file");
         std::fs::write(&path, b"clipboard").unwrap();
         *r.p.files.lock().unwrap() = vec![path];
@@ -4532,20 +4647,29 @@ mod tests {
         let frames: Vec<_> = rx.try_iter().collect();
         assert!(!frames.iter().any(|m| matches!(m, Msg::ClipStart { .. })));
         assert!(frames.iter().any(|m| matches!(m, Msg::Clipboard { text } if text == "hello")));
+        r.c.links.get_mut(SUB).unwrap().features.push("android-files".into());
+        r.c.send_clipboard(SUB);
+        finish_file_jobs(&mut r.c);
+        assert_eq!(r.c.outgoing.as_ref().map(|(peer, _)| peer.as_str()), Some(SUB));
+        r.c.flush_transfer();
+        assert!(rx.try_iter().any(|m| matches!(m, Msg::ClipStart { kind: crate::transfer::ClipKind::Files, .. })));
     }
 
     #[test]
-    fn android_receiver_refuses_files_but_takes_text_and_images() {
+    fn android_receiver_accepts_files_and_text() {
         use crate::transfer::{ClipKind, FileMeta};
         let mut r = rig(Role::Master);
         r.p.android.store(true, Ordering::Relaxed);
         r.c.config.peers.push(peer(SUB, Role::Sub));
         let _rx = link(&mut r.c, SUB, Role::Sub);
         r.c.clip_start(SUB, 60, ClipKind::Files, vec![FileMeta { name: "a".into(), size: 3 }]);
-        assert!(r.c.incoming.is_none() && !r.c.file_jobs.busy());
+        assert!(r.c.incoming.is_some());
         r.c.clip_chunk(SUB, 60, 0, "AAAA");
         r.c.clip_done(SUB, 60);
-        assert!(!r.c.file_jobs.busy() && r.p.files.lock().unwrap().is_empty());
+        finish_file_jobs(&mut r.c);
+        let paths = r.p.files.lock().unwrap().clone();
+        assert_eq!(paths.len(), 1);
+        assert_eq!(std::fs::read(&paths[0]).unwrap(), [0, 0, 0]);
         r.c.clip_start(SUB, 61, ClipKind::Text, vec![FileMeta { name: "clipboard.txt".into(), size: 2 }]);
         assert!(r.c.incoming.is_some());
     }
@@ -5248,10 +5372,6 @@ mod tests {
         r.c.clip_start(SUB, 70, ClipKind::Text, vec![FileMeta { name: "clipboard.txt".into(), size: 2 }]);
         assert!(r.c.outgoing.is_some());
         r.c.config.receive_clipboard = true;
-        r.p.android.store(true, Ordering::Relaxed);
-        r.c.clip_start(SUB, 71, ClipKind::Files, vec![FileMeta { name: "a".into(), size: 3 }]);
-        assert!(r.c.outgoing.is_some());
-        r.p.android.store(false, Ordering::Relaxed);
         r.c.clip_start(SUB, 72, ClipKind::Text, vec![FileMeta { name: "clipboard.txt".into(), size: 2 }]);
         assert!(r.c.outgoing.is_none());
     }
@@ -5329,6 +5449,7 @@ mod tests {
         r.c.config.peers.push(peer(SUB, Role::Sub));
         let rx = link(&mut r.c, SUB, Role::Sub);
         r.c.links.get_mut(SUB).unwrap().os = Os::Android;
+        r.c.links.get_mut(SUB).unwrap().features.retain(|f| f != "android-files");
         let path = r.dir.join("file");
         std::fs::write(&path, b"x").unwrap();
         *r.p.files.lock().unwrap() = vec![path];
