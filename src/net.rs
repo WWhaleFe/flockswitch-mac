@@ -600,6 +600,7 @@ pub fn spawn(shared: Arc<Shared>) -> JoinHandle<()> {
         .expect("spawning network service")
 }
 
+const OWN_INPUT: i64 = 0x464C_4F43;
 // Device-specific modifier bits distinguish both sides of the keyboard.
 const MODIFIERS: [(u16, u64, u64); 8] = [
     (0x3b, 1, 1 << 18),
@@ -611,6 +612,23 @@ const MODIFIERS: [(u16, u64, u64); 8] = [
     (0x3d, 0x40, 1 << 19),
     (0x36, 0x10, 1 << 20),
 ];
+fn synthetic_presses(flags: u64, held: &[bool; 8]) -> Vec<usize> {
+    let mut presses = Vec::new();
+    for i in 0..4 {
+        if flags & MODIFIERS[i].2 != 0 && !held[i] && !held[i + 4] {
+            let side = if flags & MODIFIERS[i].1 != 0 {
+                i
+            } else if flags & MODIFIERS[i + 4].1 != 0 {
+                i + 4
+            } else {
+                i
+            };
+            presses.push(side);
+        }
+    }
+    presses.sort_unstable();
+    presses
+}
 fn modifier_changes(previous: u64, flags: u64, key: u16, held: &mut [bool; 8]) -> Vec<InputEvent> {
     let mut events = Vec::new();
     for (i, &(code, bit, group)) in MODIFIERS.iter().enumerate() {
@@ -675,6 +693,7 @@ struct Capture {
     caps_times: Arc<Mutex<std::collections::VecDeque<Instant>>>,
     raw_caps: bool,
     tap: Ref,
+    session_tap: Ref,
 }
 unsafe extern "C" fn capture(_: Ref, kind: u32, event: Ref, user: Ref) -> Ref {
     let state = &mut *(user as *mut Capture);
@@ -682,6 +701,47 @@ unsafe extern "C" fn capture(_: Ref, kind: u32, event: Ref, user: Ref) -> Ref {
         CGEventTapEnable(state.tap, true);
         return event;
     }
+    capture_event(state, kind, event);
+    null_mut()
+}
+// HID input is already swallowed. Forward other apps' session input, skip our own,
+// and bracket key downs with missing modifiers without changing the held state.
+unsafe extern "C" fn capture_session(_: Ref, kind: u32, event: Ref, user: Ref) -> Ref {
+    let state = &mut *(user as *mut Capture);
+    if kind == u32::MAX - 1 || kind == u32::MAX {
+        CGEventTapEnable(state.session_tap, true);
+        return event;
+    }
+    if CGEventGetIntegerValueField(event, 42 /* kCGEventSourceUserData */) == OWN_INPUT {
+        return event;
+    }
+    if kind == 10 || kind == 11 {
+        if let Some(usage) = keymap::mac_to_hid(CGEventGetIntegerValueField(event, 9) as u16)
+            .filter(|&usage| usage != 0x39)
+        {
+            let presses = if kind == 10 {
+                synthetic_presses(CGEventGetFlags(event), &state.held)
+            } else {
+                Vec::new()
+            };
+            for &i in &presses {
+                if let Some(usage) = keymap::mac_to_hid(MODIFIERS[i].0) {
+                    let _ = state.sink.send(InputEvent::Key { usage, down: true });
+                }
+            }
+            let _ = state.sink.send(InputEvent::Key { usage, down: kind == 10 });
+            for &i in presses.iter().rev() {
+                if let Some(usage) = keymap::mac_to_hid(MODIFIERS[i].0) {
+                    let _ = state.sink.send(InputEvent::Key { usage, down: false });
+                }
+            }
+        }
+    } else {
+        capture_event(state, kind, event);
+    }
+    null_mut()
+}
+unsafe fn capture_event(state: &mut Capture, kind: u32, event: Ref) {
     let field = |n| CGEventGetIntegerValueField(event, n);
     let ev = match kind {
         5 | 6 | 7 | 27 => Some(InputEvent::Motion {
@@ -740,7 +800,6 @@ unsafe extern "C" fn capture(_: Ref, kind: u32, event: Ref, user: Ref) -> Ref {
     if let Some(ev) = ev {
         let _ = state.sink.send(ev);
     }
-    null_mut()
 }
 #[derive(Default)]
 struct Injection {
@@ -839,6 +898,7 @@ impl Platform for MacPlatform {
                     caps_times,
                     raw_caps: false,
                     tap: null_mut(),
+                    session_tap: null_mut(),
                 });
                 let mask = [1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 22, 25, 26, 27]
                     .iter()
@@ -856,6 +916,26 @@ impl Platform for MacPlatform {
                     CFRelease(tap);
                     let _ = tx.send(false);
                     return;
+                }
+                let session_tap = CGEventTapCreate(
+                    1 /* kCGSessionEventTap */, 0, 0, mask, capture_session,
+                    (&mut *state as *mut Capture).cast(),
+                );
+                let session_source = if session_tap.is_null() {
+                    null_mut()
+                } else {
+                    CFMachPortCreateRunLoopSource(null_mut(), session_tap, 0)
+                };
+                if session_source.is_null() {
+                    log::warn!("cannot capture session input; continuing with HID input only");
+                    if !session_tap.is_null() {
+                        CFMachPortInvalidate(session_tap);
+                        CFRelease(session_tap);
+                    }
+                } else {
+                    state.session_tap = session_tap;
+                    CFRunLoopAddSource(CFRunLoopGetCurrent(), session_source, kCFRunLoopDefaultMode);
+                    CGEventTapEnable(session_tap, true);
                 }
                 let caps_handle = fs_caps_start(capture_caps, (&mut *state as *mut Capture).cast());
                 // The raw observer only adds exact Caps timing; capture works without it.
@@ -891,10 +971,19 @@ impl Platform for MacPlatform {
                 CGEventTapEnable(tap, false);
                 CFMachPortInvalidate(tap);
                 CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, kCFRunLoopDefaultMode);
+                if !state.session_tap.is_null() {
+                    CGEventTapEnable(state.session_tap, false);
+                    CFMachPortInvalidate(state.session_tap);
+                    CFRunLoopRemoveSource(CFRunLoopGetCurrent(), session_source, kCFRunLoopDefaultMode);
+                }
                 CGAssociateMouseAndMouseCursorPosition(1);
                 CGDisplayShowCursor(display);
                 CFRelease(source);
                 CFRelease(tap);
+                if !state.session_tap.is_null() {
+                    CFRelease(session_source);
+                    CFRelease(state.session_tap);
+                }
             })?;
         if rx.recv().unwrap_or(false) {
             *self.capture.lock().unwrap() = Some(CaptureThread { stop, handle });
@@ -1007,6 +1096,7 @@ impl Platform for MacPlatform {
                 // 2-Set Korean) composes from the key code and these flags, and a key with
                 // characters set on it skips the input method and types them as they are.
                 CGEventSetFlags(event, flags);
+                CGEventSetIntegerValueField(event, 42 /* kCGEventSourceUserData */, OWN_INPUT);
                 CGEventPost(0, event);
                 CFRelease(event);
             }
@@ -1079,6 +1169,16 @@ fn next_click(
 mod tests {
     use super::*;
     #[test]
+    fn synthetic_modifiers_follow_flags_and_held_state() {
+        let mut held = [false; 8];
+        assert_eq!(synthetic_presses(1 << 20, &held), vec![3]);
+        assert_eq!(synthetic_presses((1 << 20) | 0x10, &held), vec![7]);
+        assert_eq!(synthetic_presses((1 << 20) | (1 << 17), &held), vec![1, 3]);
+        assert!(synthetic_presses(0, &held).is_empty());
+        held[3] = true;
+        assert!(synthetic_presses(1 << 20, &held).is_empty());
+    }
+    #[test]
     fn both_modifier_sides_release_independently() {
         let mut held = [false; 8];
         let group = 1 << 17;
@@ -1134,7 +1234,7 @@ mod tests {
         let platform = MacPlatform::default();
         let (sink, input) = mpsc::channel();
         let mut capture = Capture { sink, flags: 0, held: [false; 8], caps: CapsPress::default(),
-            caps_times: platform.caps_times.clone(), raw_caps: true, tap: null_mut() };
+            caps_times: platform.caps_times.clone(), raw_caps: true, tap: null_mut(), session_tap: null_mut() };
         let user = (&mut capture as *mut Capture).cast();
         unsafe {
             capture_caps(user, true, 700_000_000);

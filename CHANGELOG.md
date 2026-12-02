@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.1 - 2026-12-02
+
+- Fix: with this Mac as the master, extra mouse buttons such as Back and Forward on the side still worked on this Mac after the cursor crossed to another computer. Mouse utilities such as Logi Options+ turn those buttons into new input (another button, scrolling or a shortcut such as Command+[) that this Mac did not catch. While another computer is controlled, input that other programs put in now goes to that computer too, and a shortcut sent this way carries its modifier keys.
+
 ## 2.6.0 - 2026-12-02
 
 - Crossing: a **Pointer speed** setting. Pick how fast another computer's mouse moves the cursor here, from 50% to 300%. Screens differ, so each computer (subs too) sets its own. 100% is the same as before.
