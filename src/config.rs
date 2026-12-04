@@ -1180,6 +1180,9 @@ impl Config {
     fn set_unchecked(&mut self, key: &str, value: &str) -> Result<()> {
         match key {
             "network.on" => { let previous = self.clone(); self.network.on = value.parse().context("network.on must be true or false")?; self.resolve_edge_owner(&previous); return Ok(()); }
+            "network.share_images" => { self.network.share_images = value.parse().context("network.share_images must be true or false")?; return Ok(()); }
+            "network.share_files" => { self.network.share_files = value.parse().context("network.share_files must be true or false")?; return Ok(()); }
+            "network.sync_input_mode" => { self.network.sync_input_mode = value.parse().context("network.sync_input_mode must be true or false")?; return Ok(()); }
             "network.name" => { self.network.name = value.into(); return Ok(()); }
             "network.port" => { self.network.port = value.parse().context("network.port must be between 1 and 65535")?; return Ok(()); }
             _ => {}
@@ -2068,9 +2071,23 @@ mod network_tests {
         assert_eq!(n.role, flock_net::Role::Master);
         assert!(!n.notice_accepted);
         assert!(n.share_clipboard);
+        assert!(!n.share_images && !n.share_files && n.sync_input_mode);
         assert_eq!(n.clipboard_limit_mb, 100);
         assert_eq!(n.cross_delay_ms, 0);
         assert!(n.mac_capslock_to_hangul && n.mac_shift_space_to_hangul);
+    }
+    #[test]
+    fn network_sharing_switches_can_be_set() {
+        let mut config = Config::default();
+        for key in ["network.share_images", "network.share_files", "network.sync_input_mode"] {
+            assert!(config.set(key, "yes").is_err());
+            config.set(key, "false").unwrap();
+        }
+        assert!(!config.network.share_images && !config.network.share_files && !config.network.sync_input_mode);
+        for key in ["network.share_images", "network.share_files", "network.sync_input_mode"] {
+            config.set(key, "true").unwrap();
+        }
+        assert!(config.network.share_images && config.network.share_files && config.network.sync_input_mode);
     }
     #[test]
     fn network_port_validation() {

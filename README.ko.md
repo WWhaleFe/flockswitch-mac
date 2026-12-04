@@ -2,6 +2,21 @@
 
 [English](README.md) · **한국어**
 
+## 이미지·파일 공유 관리자 허용
+
+이미지·파일 공유는 기본으로 꺼져 있습니다. 설정 > 클립보드 > 관리자 허용에서 이 컴퓨터의 관리자가 암호로 허용한 뒤 공유 스위치를 켜세요. 허용은 컴퓨터마다 따로 필요하며 서브도 직접 바꿀 수 있습니다. 글 공유는 그대로입니다. 기존 사용자도 2.8.0 업데이트 뒤 다시 허용해야 합니다.
+
+IT 관리자는 앱 없이 아래 명령으로 두 항목을 허용할 수 있습니다. 허용하지 않을 항목은 `false`로 바꾸세요. 폴더와 `policy.toml`은 root 소유이며 그룹·다른 사용자가 쓸 수 없어야 합니다(폴더 755, 파일 644).
+
+```sh
+sudo mkdir -p "/Library/Application Support/flockswitch"
+printf 'files = true\nimages = true\n' | sudo tee "/Library/Application Support/flockswitch/policy.toml" > /dev/null
+sudo chown -R root:wheel "/Library/Application Support/flockswitch"
+sudo chmod 755 "/Library/Application Support/flockswitch"
+sudo chmod 644 "/Library/Application Support/flockswitch/policy.toml"
+```
+
+
 ## 2.0: 네트워크 공유와 Logitech 전환
 
 flockswitch 2.0은 신뢰할 수 있는 로컬 네트워크에서 내 컴퓨터끼리 마우스·키보드·클립보드(글·이미지·파일)를 공유합니다. 네트워크 설정에서 마스터를 선택하고 같은 인증 번호를 확인해 서브를 최대 3대 연결한 다음 화면 위치를 배치합니다. 입력은 인증된 TLS 1.3 연결로 전송합니다. 맥에서는 손쉬운 사용과 입력 모니터링 권한이 필요합니다. 네트워크 공유는 기본으로 꺼져 있으며 주의 사항에 동의한 뒤 켤 수 있습니다.

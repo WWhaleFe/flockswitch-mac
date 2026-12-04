@@ -2,6 +2,21 @@
 
 **English** · [한국어](README.ko.md)
 
+## Administrator permission for image and file sharing
+
+Image and file sharing starts off. In Settings > Clipboard > Administrator permission, this computer's administrator can allow each item with an administrator password; then turn on its sharing switch. Permission is local to each computer, including subs. Text sharing is unchanged. Existing users need to allow image and file sharing again after updating to 2.8.0.
+
+IT administrators can allow both items without the app using the commands below. Set either value to `false` to deny it. The folder and `policy.toml` must be root-owned and not writable by group or others (folder 755, file 644).
+
+```sh
+sudo mkdir -p "/Library/Application Support/flockswitch"
+printf 'files = true\nimages = true\n' | sudo tee "/Library/Application Support/flockswitch/policy.toml" > /dev/null
+sudo chown -R root:wheel "/Library/Application Support/flockswitch"
+sudo chmod 755 "/Library/Application Support/flockswitch"
+sudo chmod 644 "/Library/Application Support/flockswitch/policy.toml"
+```
+
+
 ## 2.0: network sharing and Logitech switching
 
 flockswitch 2.0 shares a mouse, keyboard and clipboard (text, images and files) between your own computers on a trusted local network. Choose a master, pair up to three subs by confirming the matching code, and arrange them in Network settings. Input travels over authenticated TLS 1.3; allow Accessibility and Input Monitoring on macOS. Network sharing starts off and requires accepting the network notice.
