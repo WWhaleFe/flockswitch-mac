@@ -3,6 +3,20 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 
 pub struct Texts {
+    pub clip_share_images: &'static str,
+    pub clip_share_files: &'static str,
+    pub clip_admin_needed: &'static str,
+    pub clip_admin: &'static str,
+    pub clip_admin_help: &'static str,
+    pub clip_allowed: &'static str,
+    pub clip_denied: &'static str,
+    pub clip_allow: &'static str,
+    pub clip_revoke: &'static str,
+    pub clip_off: &'static str,
+    pub clip_admin_prompt: &'static str,
+    pub keys_sync_input_mode: &'static str,
+    pub keys_sync_input_mode_help: &'static str,
+
     pub net_this_computer: &'static str,
     pub net_crossing: &'static str,
     pub edges_network_hint: &'static str,
@@ -866,6 +880,19 @@ const KO: Texts = Texts {
     keys_sc_labels: ["복사·붙여넣기·잘라내기", "실행 취소·다시 실행", "모두 선택·찾기", "저장·새로 만들기", "탭·창 닫기", "앱 끝내기", "앱 전환", "검색·앱 실행", "단어 지우기", "브라우저 새 탭·주소창", "화면 잠금", "멈춘 앱 끝내기"],
     keys_sc_cells: [["⌘C ⌘V ⌘X", "Ctrl+C V X", "Ctrl+C V X", "Ctrl+C V X"], ["⌘Z, ⌘⇧Z", "Ctrl+Z, Ctrl+Y", "Ctrl+Z, Ctrl+Shift+Z", "Ctrl+Z"], ["⌘A, ⌘F", "Ctrl+A, Ctrl+F", "Ctrl+A, Ctrl+F", "Ctrl+A, 앱마다 다름"], ["⌘S, ⌘N", "Ctrl+S, Ctrl+N", "Ctrl+S, Ctrl+N", "앱마다 다름"], ["⌘W", "Ctrl+W, 창은 Alt+F4", "Ctrl+W, 창은 Alt+F4", "뒤로 가기(마우스 오른쪽 버튼)"], ["⌘Q", "Alt+F4", "Ctrl+Q(앱마다), Alt+F4", "최근 앱에서 밀어 닫기"], ["⌘Tab", "Alt+Tab", "Alt+Tab, Super+Tab", "최근 앱(마우스 앞으로 버튼)"], ["⌘Space", "Windows 키", "Super", "홈 화면 검색"], ["⌥⌫", "Ctrl+Backspace", "Ctrl+Backspace", "Ctrl+Backspace"], ["⌘T, ⌘L", "Ctrl+T, Ctrl+L", "Ctrl+T, Ctrl+L", "Ctrl+T, Ctrl+L(Chrome)"], ["⌃⌘Q", "Windows+L", "Super+L", "전원 버튼"], ["⌘⌥Esc", "Ctrl+Shift+Esc", "시스템 모니터 앱", "설정 > 앱 > 강제 중지"]],
     keys_sc_note: "보조키 기준이 '기능 기준'(기본)이면 지금 손에 있는 키보드의 운영체제 단축키를 그대로 누르세요. 상대 운영체제의 같은 기능으로 바뀌어 갑니다(예: Mac 키보드로 Windows를 쓸 때 ⌘C는 Ctrl+C, Windows 키보드로 Mac을 쓸 때 Ctrl+C는 ⌘C). '자리 기준'이면 키 자리가 그대로 가므로 받는 쪽 운영체제의 단축키를 누릅니다. 맞지 않는 키는 키보드 페이지의 대응표에서 운영체제 쌍과 방향마다 직접 바꿀 수 있습니다",
+    clip_share_images: "이미지 공유",
+    clip_share_files: "파일 공유",
+    clip_admin_needed: "이 컴퓨터 관리자의 허용이 필요합니다",
+    clip_admin: "관리자 허용",
+    clip_admin_help: "이 컴퓨터에만 적용됩니다. 바꾸려면 관리자 암호가 필요합니다.",
+    clip_allowed: "허용됨",
+    clip_denied: "허용 안 됨",
+    clip_allow: "허용",
+    clip_revoke: "허용 취소",
+    clip_off: "꺼짐",
+    clip_admin_prompt: "flockswitch가 이 컴퓨터의 이미지·파일 공유 허용을 바꾸려고 합니다.",
+    keys_sync_input_mode: "컴퓨터를 옮겨도 한/영 유지",
+    keys_sync_input_mode_help: "커서가 넘어간 컴퓨터를 떠나온 컴퓨터와 같은 한/영 상태로 맞춥니다",
     clip_share_help: "커서가 넘어갈 때 마지막으로 복사한 내용을 함께 보냅니다",
     clip_relay: "서브끼리도 공유",
     clip_relay_help: "서브 1에서 복사하고 서브 2에서 붙여 넣을 수 있습니다. 마스터를 거쳐 전달됩니다",
@@ -1332,6 +1359,19 @@ const EN: Texts = Texts {
     keys_sc_labels: ["Copy, paste, cut", "Undo, redo", "Select all, find", "Save, new", "Close tab or window", "Quit app", "Switch apps", "Search, launch apps", "Delete a word", "Browser new tab, address bar", "Lock screen", "Quit a frozen app"],
     keys_sc_cells: [["⌘C ⌘V ⌘X", "Ctrl+C V X", "Ctrl+C V X", "Ctrl+C V X"], ["⌘Z, ⌘⇧Z", "Ctrl+Z, Ctrl+Y", "Ctrl+Z, Ctrl+Shift+Z", "Ctrl+Z"], ["⌘A, ⌘F", "Ctrl+A, Ctrl+F", "Ctrl+A, Ctrl+F", "Ctrl+A, depends on the app"], ["⌘S, ⌘N", "Ctrl+S, Ctrl+N", "Ctrl+S, Ctrl+N", "depends on the app"], ["⌘W", "Ctrl+W, window: Alt+F4", "Ctrl+W, window: Alt+F4", "Back (right mouse button)"], ["⌘Q", "Alt+F4", "Ctrl+Q (some apps), Alt+F4", "Swipe it away in recent apps"], ["⌘Tab", "Alt+Tab", "Alt+Tab, Super+Tab", "Recent apps (Forward mouse button)"], ["⌘Space", "Windows key", "Super", "Home screen search"], ["⌥⌫", "Ctrl+Backspace", "Ctrl+Backspace", "Ctrl+Backspace"], ["⌘T, ⌘L", "Ctrl+T, Ctrl+L", "Ctrl+T, Ctrl+L", "Ctrl+T, Ctrl+L(Chrome)"], ["⌃⌘Q", "Windows+L", "Super+L", "Power button"], ["⌘⌥Esc", "Ctrl+Shift+Esc", "System Monitor app", "Settings > Apps > Force stop"]],
     keys_sc_note: "With the modifier mapping on 'By function' (the default), press the shortcuts of the system your keyboard belongs to: they arrive as the same function on the other system (with a Mac keyboard on Windows, ⌘C becomes Ctrl+C; with a Windows keyboard on a Mac, Ctrl+C becomes ⌘C). On 'By position' the keys keep their place, so press the receiving system's shortcuts. Any key that does not suit you can be changed in the mapping table on the Keyboard page, for each pair of systems and direction",
+    clip_share_images: "Share images",
+    clip_share_files: "Share files",
+    clip_admin_needed: "Needs this computer's administrator to allow it",
+    clip_admin: "Administrator permission",
+    clip_admin_help: "Applies to this computer only. Changing it needs an administrator password.",
+    clip_allowed: "Allowed",
+    clip_denied: "Not allowed",
+    clip_allow: "Allow",
+    clip_revoke: "Revoke",
+    clip_off: "Off",
+    clip_admin_prompt: "flockswitch wants to change whether this computer allows sharing images and files.",
+    keys_sync_input_mode: "Keep Korean/English when moving",
+    keys_sync_input_mode_help: "The computer the cursor moves to switches to the Korean/English mode of the one it left",
     clip_share_help: "Sends what you last copied when the cursor crosses",
     clip_relay: "Share between subs",
     clip_relay_help: "Copy on sub 1 and paste on sub 2. It passes through the master",
@@ -1427,9 +1467,10 @@ mod tests {
     #[test]
     fn no_text_has_an_em_dash_or_a_stray_placeholder() {
         for t in [&KO, &EN] {
-            for text in [t.status_this, t.status_master, t.keys_hsrc, t.keys_table_help, t.layout_direct, t.update_new_help, t.clip_upto] {
+            for text in [t.clip_share_images, t.clip_share_files, t.clip_admin_needed, t.clip_admin, t.clip_admin_help, t.clip_allowed, t.clip_denied, t.clip_allow, t.clip_revoke, t.clip_off, t.clip_admin_prompt, t.keys_sync_input_mode, t.keys_sync_input_mode_help, t.status_this, t.status_master, t.keys_hsrc, t.keys_table_help, t.layout_direct, t.update_new_help, t.clip_upto] {
                 assert!(!text.contains('\u{2014}'));
                 assert!(!text.contains("{}"));
+                assert!(!text.is_empty());
             }
             let all = [t.keys_cmp_labels.as_slice(), t.keys_cmp_cells.iter().flatten().copied().collect::<Vec<_>>().as_slice(), t.keys_sc_labels.as_slice(), t.keys_sc_cells.iter().flatten().copied().collect::<Vec<_>>().as_slice(), &[t.keys_sc_note, t.keys_sc_title]].concat();
             assert!(all.iter().all(|s| !s.contains('\u{2014}') && !s.is_empty()));

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.8.0 - 2026-12-04
+
+- Korean/English mode now follows you: the computer the cursor moves to switches to the mode of the one it left (Mac, Windows, Linux with fcitx5, Android). Find the setting on the Keyboard page; it is on by default.
+- Fixed on Mac: keys typed right after the Korean/English key no longer come out in the old mode.
+- Security: copied image and file sharing is off by default. This computer's administrator must allow it first in Clipboard > Administrator permission, then its sharing switch can be enabled. Text clipboard sharing is unchanged. For existing users, this update turns image and file sharing off until allowed again.
+
 ## 2.6.1 - 2026-12-02
 
 - Fix: with this Mac as the master, extra mouse buttons such as Back and Forward on the side still worked on this Mac after the cursor crossed to another computer. Mouse utilities such as Logi Options+ turn those buttons into new input (another button, scrolling or a shortcut such as Command+[) that this Mac did not catch. While another computer is controlled, input that other programs put in now goes to that computer too, and a shortcut sent this way carries its modifier keys.

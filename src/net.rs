@@ -376,6 +376,7 @@ fn runtime_config(shared: &Shared) -> NetConfig {
     let full = shared.config();
     let mut config = full.network.clone();
     config.config_dir = config_dir();
+    config.policy = crate::share_policy::read();
     config.on &= config.notice_accepted;
     config.app_drives_edges = full.edges.on || config.cross_delay_ms > 0;
     if config.role == Role::Master {
@@ -673,6 +674,8 @@ extern "C" {
     fn fs_caps_start(callback: unsafe extern "C" fn(Ref, bool, u64), context: Ref) -> Ref;
     fn fs_caps_stop(handle: Ref);
     fn fs_input_source_toggle();
+    fn fs_input_source_is_korean() -> i32;
+    fn fs_input_source_set(korean: i32);
 }
 struct CapsMonitor(Ref);
 impl Drop for CapsMonitor { fn drop(&mut self) { unsafe { fs_caps_stop(self.0); } } }
@@ -821,6 +824,16 @@ struct MacPlatform {
     caps_times: Arc<Mutex<std::collections::VecDeque<Instant>>>,
 }
 impl Platform for MacPlatform {
+    fn input_mode(&self) -> Option<bool> {
+        match unsafe { fs_input_source_is_korean() } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+    fn set_input_mode(&self, korean: bool) {
+        unsafe { fs_input_source_set(i32::from(korean)); }
+    }
     fn os(&self) -> Os {
         Os::Mac
     }

@@ -40,29 +40,66 @@ static TISInputSourceRef find_korean(void) {
 
 static TISInputSourceRef previous_latin = NULL;
 
-static void toggle(void) {
-    TISInputSourceRef current = TISCopyCurrentKeyboardInputSource();
-    if (!current) return;
-    if (source_is_korean(current)) {
-        // Back to the Latin source used before, else the latest ASCII-capable one.
+// The copied block keeps its result alive even if the caller times out.
+static int on_main(int (^work)(void)) {
+    if ([NSThread isMainThread]) return work();
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    __block int result = -1;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        result = work();
+        dispatch_semaphore_signal(done);
+    });
+    if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC))) return -1;
+    return result;
+}
+
+static void set_mode(TISInputSourceRef current, BOOL korean) {
+    if (source_is_korean(current) == korean) return;
+    if (korean) {
+        TISInputSourceRef target = find_korean();
+        if (target) {
+            if (previous_latin) CFRelease(previous_latin);
+            previous_latin = (TISInputSourceRef)CFRetain(current);
+            TISSelectInputSource(target);
+            CFRelease(target);
+        }
+    } else {
         TISInputSourceRef target = previous_latin ? (TISInputSourceRef)CFRetain(previous_latin) : TISCopyCurrentASCIICapableKeyboardInputSource();
         if (target) {
             TISSelectInputSource(target);
             CFRelease(target);
         }
-    } else {
-        TISInputSourceRef korean = find_korean();
-        if (korean) {
-            if (previous_latin) CFRelease(previous_latin);
-            previous_latin = (TISInputSourceRef)CFRetain(current);
-            TISSelectInputSource(korean);
-            CFRelease(korean);
-        }
     }
-    CFRelease(current);
 }
 
-// Text Input Sources calls belong on the main queue; the network thread does not wait.
+int fs_input_source_is_korean(void) {
+    return on_main(^int{
+        TISInputSourceRef current = TISCopyCurrentKeyboardInputSource();
+        if (!current) return -1;
+        int result = source_is_korean(current) ? 1 : 0;
+        CFRelease(current);
+        return result;
+    });
+}
+
+void fs_input_source_set(int korean) {
+    on_main(^int{
+        TISInputSourceRef current = TISCopyCurrentKeyboardInputSource();
+        if (current) {
+            set_mode(current, korean != 0);
+            CFRelease(current);
+        }
+        return 0;
+    });
+}
+
 void fs_input_source_toggle(void) {
-    dispatch_async(dispatch_get_main_queue(), ^{ toggle(); });
+    on_main(^int{
+        TISInputSourceRef current = TISCopyCurrentKeyboardInputSource();
+        if (current) {
+            set_mode(current, !source_is_korean(current));
+            CFRelease(current);
+        }
+        return 0;
+    });
 }

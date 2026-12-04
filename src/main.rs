@@ -19,6 +19,7 @@ mod settings_logic;
 mod settings_ui;
 mod wake;
 mod shared;
+mod share_policy;
 mod tray;
 mod update;
 
