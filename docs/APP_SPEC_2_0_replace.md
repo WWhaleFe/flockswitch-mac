@@ -83,7 +83,7 @@ side, like `swap_cmd_ctrl`):
   `lang1_on_mac`; keep it.
 - These two settings belong to the sending computer, but a master hands its network
   options to subs; include them in `MasterSettings` like `swap_cmd_ctrl`.
-- UI: Network -> [키보드·클립보드] sub-tab, two switches under the Cmd/Ctrl swap row:
+- UI: Network -> [키보드] sub-tab (clipboard sharing is now in [클립보드·파일]), two switches under the Cmd/Ctrl swap row:
   "맥 Caps Lock으로 Windows 한/영 전환" / "Mac Caps Lock switches Korean/English on Windows",
   "맥 Shift+Space로 Windows 한/영 전환" / "Mac Shift+Space switches Korean/English on Windows",
   with an (i) note: "맥이 Windows를 제어할 때 맥에서 쓰던 한/영 전환 키를 Windows 한/영 키로 바꿔 보냅니다." /

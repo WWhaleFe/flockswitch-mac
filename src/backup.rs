@@ -124,6 +124,9 @@ fn keep_device_network(cfg: &mut Config, from: &Config) {
     n.role = f.role;
     n.on = f.on;
     n.notice_accepted = f.notice_accepted;
+    // A backup cannot grant this computer a carried administrator allowance.
+    n.text_carried = f.text_carried;
+    n.text_permission_checked = f.text_permission_checked;
 }
 
 /// The settings to run after loading `loaded` on this computer (`current`): the network
@@ -355,6 +358,8 @@ mod tests {
         cfg.network.on = true;
         cfg.network.notice_accepted = true;
         cfg.network.role = flock_net::Role::Sub;
+        cfg.network.text_carried = true;
+        cfg.network.text_permission_checked = true;
         cfg.network.name = "desk".into();
         cfg.network.peers.push(flock_net::PeerConfig::default());
         cfg.network.layout.push(flock_net::layout::Cell::new("abc123", 1, 1));
@@ -362,6 +367,7 @@ mod tests {
         let loaded = from_text(&text).unwrap();
         assert!(loaded.network.peers.is_empty() && loaded.network.layout.is_empty());
         assert!(!loaded.network.on && !loaded.network.notice_accepted);
+        assert!(!loaded.network.text_carried);
         assert_eq!(loaded.network.role, flock_net::Role::Master);
         assert_eq!(loaded.network.name, "desk");
         let mut other = Config::default();
@@ -373,6 +379,7 @@ mod tests {
         assert!(next.network.on && next.network.peers.len() == 1);
         assert_eq!(next.network.name, "mine");
         assert_eq!(next.network.port, 47199);
+        assert!(!next.network.text_carried);
     }
 
     #[test]
@@ -388,6 +395,9 @@ mod tests {
         c.set("locate.shake_time", "1500").unwrap();
         c.set("haptics.intensity", "75").unwrap();
         c.set("language", "en").unwrap();
+        c.theme = crate::config::Theme::Dark;
+        c.network.received_dir = Some(PathBuf::from("/tmp/received"));
+        c.network.image_as_file = false;
         let text = export_text(&c, "Test Mac", SystemTime::now()).unwrap();
         assert!(text.starts_with("# flockswitch settings\n# Saved by flockswitch "), "{text}");
         assert!(text.contains("Test Mac"));
@@ -397,6 +407,13 @@ mod tests {
         assert_eq!(back.locate, c.locate);
         assert_eq!(back.haptics, c.haptics);
         assert_eq!(back.language, "en");
+        assert_eq!(back.theme, crate::config::Theme::Dark);
+        assert_eq!(back.network.received_dir, c.network.received_dir);
+        assert!(!back.network.image_as_file);
+        let restored = restore(&Config::default(), back.clone());
+        assert_eq!(restored.theme, c.theme);
+        assert_eq!(restored.network.received_dir, c.network.received_dir);
+        assert!(!restored.network.image_as_file);
         assert!(back.button(BUTTON_GESTURE).on);
         assert_eq!(back.locate.shake_key, ShakeKey::Ctrl);
         // Exported again, the same file.

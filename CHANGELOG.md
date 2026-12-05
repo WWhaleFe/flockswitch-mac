@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.10.0 - 2026-12-06
+
+- Renamed Clipboard to Clipboard & files and removed the What is sent card.
+- Text sharing now asks for this computer's administrator password whenever turned on. Computers that already had clipboard sharing on and accepted the network notice keep their text permission.
+- Text, image and file sharing are independent, including on subs.
+- Received images can be pasted into Finder as PNG files while image apps still receive the image.
+- The received files folder can be changed locally. Only the last 20 receipts are kept; older files saved by flockswitch are deleted automatically.
+- Added System, Light and Dark themes in General, applied immediately and included in settings backups and reset.
+
 ## 2.9.0 - 2026-12-05
 
 - Image and file sharing each have one switch on the Clipboard page, including on subs. The separate administrator permission card has been removed.
