@@ -837,6 +837,8 @@ pub struct Config {
     pub follow: Vec<String>,
     /// Menu and settings language: "ko" or "en". New settings start with the system's.
     pub language: String,
+    /// Appearance of every egui window on this computer.
+    pub theme: Theme,
     /// Look for a new version on GitHub at start and once a day.
     pub check_updates: bool,
     /// Install a new version found by a check (and restart into it) without asking.
@@ -855,6 +857,26 @@ pub struct Config {
     pub haptics: Haptics,
     /// Showing where the cursor is.
     pub locate: Locate,
+}
+
+/// Saved separately from network settings and master snapshots.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    pub fn preference(self) -> eframe::egui::ThemePreference {
+        match self {
+            Self::System => eframe::egui::ThemePreference::System,
+            Self::Light => eframe::egui::ThemePreference::Light,
+            Self::Dark => eframe::egui::ThemePreference::Dark,
+        }
+    }
 }
 
 /// Keyboard shortcuts that send the group and the master mouse to a channel; pressed on
@@ -895,6 +917,7 @@ impl Default for Config {
             trigger_device: "auto".into(),
             follow: vec!["all".into()],
             language: crate::i18n::system_language().into(),
+            theme: Theme::default(),
             check_updates: true,
             auto_update: true,
             keep_wheel_mode: true,
@@ -1006,7 +1029,8 @@ impl Config {
 
     fn load_at(path: &std::path::Path) -> Result<Config> {
         if !path.exists() {
-            let cfg = Config::default();
+            let mut cfg = Config::default();
+            cfg.network.carry_text_permission();
             cfg.save_at(path)?;
             return Ok(cfg);
         }
@@ -1014,9 +1038,10 @@ impl Config {
         let mut cfg = Config::parse(&text).with_context(|| format!("parsing {}", path.display()))?;
         cfg.validate()?;
         // One-time default key rule change (Shift+Space as a Korean/English key): save it.
-        if cfg.network.apply_hangul_defaults() {
+        let carried = cfg.network.carry_text_permission();
+        if cfg.network.apply_hangul_defaults() || carried {
             if let Err(e) = cfg.save_at(path) {
-                log::warn!("saving the default key rules: {e:#}");
+                log::warn!("saving migrated settings: {e:#}");
             }
         }
         Ok(cfg)
@@ -1095,7 +1120,8 @@ impl Config {
             if let Ok(cfg) = Self::load_at(path) { return Ok(cfg); }
             let backup = path.with_file_name("config.invalid.toml");
             std::fs::rename(path, backup)?;
-            let cfg = Config::default();
+            let mut cfg = Config::default();
+            cfg.network.carry_text_permission();
             cfg.save_at(path)?;
             Ok(cfg)
         })
@@ -2298,5 +2324,38 @@ mod transaction_tests {
         let _ = std::fs::remove_dir_all(&dir);
         assert!(success, "concurrent writer failed to read a complete config");
         assert_eq!(final_config.unwrap().network.name, "80");
+    }
+}
+
+#[cfg(test)]
+mod appearance_and_text_migration_tests {
+    use super::*;
+
+    #[test]
+    fn theme_defaults_round_trips_and_resets() {
+        assert_eq!(Config::parse("enabled = true").unwrap().theme, Theme::System);
+        for theme in [Theme::System, Theme::Light, Theme::Dark] {
+            let cfg = Config { theme, ..Config::default() };
+            assert_eq!(Config::parse(&toml::to_string(&cfg).unwrap()).unwrap().theme, theme);
+        }
+        assert_eq!(Config::default().theme, Theme::System);
+    }
+
+    #[test]
+    fn loading_saves_text_permission_once_and_off_stays_off() {
+        let dir = std::env::temp_dir().join(format!("flockswitch-text-migration-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        std::fs::write(&path, "[network]\nshare_clipboard = true\nnotice_accepted = true\n").unwrap();
+        let mut cfg = Config::load_at(&path).unwrap();
+        assert!(cfg.network.text_carried && cfg.network.text_permission_checked);
+        let saved = Config::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(saved.network.text_carried && saved.network.text_permission_checked);
+        cfg.network.text_carried = false;
+        cfg.network.local_off.text = true;
+        cfg.save_at(&path).unwrap();
+        let cfg = Config::load_at(&path).unwrap();
+        assert!(!cfg.network.text_carried && cfg.network.local_off.text);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

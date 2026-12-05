@@ -32,6 +32,7 @@ pub fn run(lock: std::net::TcpListener) -> Result<()> {
         Box::new(|cc| {
             install_fonts(&cc.egui_ctx);
             install_style(&cc.egui_ctx);
+            if let Ok(cfg) = Config::load_or_create() { cc.egui_ctx.set_theme(cfg.theme.preference()); }
             // Asked again while open: come to the front.
             let raise = Arc::new(AtomicBool::new(false));
             let (ctx, flag) = (cc.egui_ctx.clone(), raise.clone());
@@ -82,6 +83,7 @@ impl eframe::App for KeyCheckApp {
         }
         if self.last_read.is_none_or(|at| at.elapsed() >= Duration::from_millis(150)) {
             self.last_read = Some(Instant::now());
+            if let Ok(cfg) = Config::load_or_create() { ctx.set_theme(cfg.theme.preference()); }
             self.check = flock_net::read_status(crate::net::config_dir()).ok().and_then(|s| s.key_check).filter(|k| k.open);
         }
         ctx.request_repaint_after(Duration::from_millis(150));

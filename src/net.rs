@@ -816,6 +816,10 @@ struct CaptureThread {
     stop: Arc<AtomicBool>,
     handle: JoinHandle<()>,
 }
+extern "C" {
+    fn fs_clipboard_image_and_file(png: *const u8, length: usize, path: *const std::ffi::c_char) -> bool;
+}
+
 #[derive(Default)]
 struct MacPlatform {
     edges_allowed: AtomicBool,
@@ -877,6 +881,15 @@ impl Platform for MacPlatform {
         let Some((width, height, bytes)) = decode_png(data) else { return };
         if let Ok(mut clipboard) = arboard::Clipboard::new() {
             let _ = clipboard.set_image(arboard::ImageData { width, height, bytes: bytes.into() });
+        }
+    }
+    fn image_file_paste(&self) -> bool { true }
+    fn set_clipboard_image_and_file(&self, png: &[u8], file: &std::path::Path) {
+        use std::os::unix::ffi::OsStrExt;
+        let Ok(path) = std::ffi::CString::new(file.as_os_str().as_bytes()) else { return };
+        if !unsafe { fs_clipboard_image_and_file(png.as_ptr(), png.len(), path.as_ptr()) } {
+            log::warn!("cannot offer received PNG as a file; using the image clipboard");
+            self.set_clipboard_image_png(png);
         }
     }
     fn received_dir(&self) -> Option<PathBuf> {

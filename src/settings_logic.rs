@@ -6,27 +6,27 @@ use flock_net::keymap::{self, map_modifier};
 use flock_net::layout::{self, Cell, COLS, ROWS};
 use flock_net::{DirRules, HangulKey, ModMode, NetConfig, Os};
 
-/// The local image or file switch, independent of the master's snapshot.
+/// The local text, image or file switch, independent of the master's snapshot.
 #[derive(Clone, Copy)]
-pub enum ShareItem { Images, Files }
+pub enum ShareItem { Text, Images, Files }
 
 impl ShareItem {
     fn get(self, policy: flock_net::SharePolicy) -> bool {
-        match self { Self::Images => policy.images, Self::Files => policy.files }
+        match self { Self::Text => policy.text, Self::Images => policy.images, Self::Files => policy.files }
     }
 
     fn set(self, policy: &mut flock_net::SharePolicy, value: bool) {
-        match self { Self::Images => policy.images = value, Self::Files => policy.files = value }
+        match self { Self::Text => policy.text = value, Self::Images => policy.images = value, Self::Files => policy.files = value }
     }
 
     fn set_shared(self, net: &mut NetConfig, value: bool) {
-        match self { Self::Images => net.share_images = value, Self::Files => net.share_files = value }
+        match self { Self::Text => net.share_clipboard = value, Self::Images => net.share_images = value, Self::Files => net.share_files = value }
     }
 }
 
 pub fn share_switch_on(net: &NetConfig, policy: flock_net::SharePolicy, sub: bool, item: ShareItem) -> bool {
-    let shared = match item { ShareItem::Images => net.share_images, ShareItem::Files => net.share_files };
-    (sub || shared) && item.get(policy) && !item.get(net.local_off)
+    let shared = match item { ShareItem::Text => net.share_clipboard, ShareItem::Images => net.share_images, ShareItem::Files => net.share_files };
+    (sub || shared) && (item.get(policy) || matches!(item, ShareItem::Text) && net.text_carried) && !item.get(net.local_off)
 }
 
 /// Turning on always requests authentication, even for an existing allowance.
@@ -38,18 +38,24 @@ pub fn change_share_switch(net: &mut NetConfig, policy: flock_net::SharePolicy, 
         Some(wanted)
     } else {
         item.set(&mut net.local_off, true);
+        if matches!(item, ShareItem::Text) { net.text_carried = false; }
         if !sub { item.set_shared(net, false); }
         None
     }
 }
 
 pub fn complete_share_request(net: &mut NetConfig, policy: flock_net::SharePolicy, sub: bool, enabled: flock_net::SharePolicy, success: bool) {
-    for item in [ShareItem::Images, ShareItem::Files] {
+    for item in [ShareItem::Text, ShareItem::Images, ShareItem::Files] {
         if success && item.get(enabled) && item.get(policy) {
             item.set(&mut net.local_off, false);
             if !sub { item.set_shared(net, true); }
         }
     }
+}
+
+/// The master controls the common limit while either non-text item is on.
+pub fn size_limit_enabled(net: &NetConfig, policy: flock_net::SharePolicy, sub: bool) -> bool {
+    !sub && [ShareItem::Images, ShareItem::Files].into_iter().any(|item| share_switch_on(net, policy, sub, item))
 }
 
 // ---- Layout map ------------------------------------------------------------------
@@ -534,7 +540,7 @@ mod share_switch_tests {
 
     #[test]
     fn shown_state_uses_local_permission_and_only_the_masters_share_flag() {
-        for item in [ShareItem::Images, ShareItem::Files] {
+        for item in [ShareItem::Text, ShareItem::Images, ShareItem::Files] {
             for sub in [false, true] {
                 for shared in [false, true] {
                     for allowed in [false, true] {
@@ -553,11 +559,68 @@ mod share_switch_tests {
     }
 
     #[test]
+    fn text_carried_state_off_request_and_completion() {
+        for sub in [false, true] {
+            for carried in [false, true] {
+                for shared in [false, true] {
+                    let net = NetConfig { share_clipboard: shared, text_carried: carried, ..Default::default() };
+                    assert_eq!(share_switch_on(&net, SharePolicy::default(), sub, ShareItem::Text), (sub || shared) && carried);
+                }
+            }
+            let mut net = NetConfig { share_clipboard: true, text_carried: true, ..Default::default() };
+            let policy = SharePolicy { text: true, images: true, files: true };
+            assert!(change_share_switch(&mut net, policy, sub, ShareItem::Text, false).is_none());
+            assert!(net.local_off.text);
+            assert!(!net.text_carried);
+            assert_eq!(net.share_clipboard, sub);
+            assert!(!share_switch_on(&net, policy, sub, ShareItem::Text));
+            let before = toml::to_string(&net).unwrap();
+            let enabled = SharePolicy { text: true, ..Default::default() };
+            for allowed in [false, true] {
+                let record = SharePolicy { text: allowed, ..Default::default() };
+                let wanted = change_share_switch(&mut net, record, sub, ShareItem::Text, true).unwrap();
+                assert!(wanted.text);
+                assert_eq!(toml::to_string(&net).unwrap(), before);
+                for success in [false, true] {
+                    let mut result = net.clone();
+                    complete_share_request(&mut result, record, sub, enabled, success);
+                    assert_eq!(share_switch_on(&result, record, sub, ShareItem::Text), success && allowed);
+                    assert_eq!(result.local_off.text, !(success && allowed));
+                    assert!(!result.text_carried);
+                    assert_eq!(result.share_clipboard, sub || success && allowed);
+                    assert_eq!(result.share_images, net.share_images);
+                    assert_eq!(result.share_files, net.share_files);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn size_limit_depends_only_on_master_image_or_file_switch() {
+        for sub in [false, true] {
+            for text in [false, true] {
+                for images in [false, true] {
+                    for files in [false, true] {
+                        for permitted in [false, true] {
+                            for off in [false, true] {
+                                let net = NetConfig { share_clipboard: text, share_images: images, share_files: files,
+                                    local_off: SharePolicy { text: off, images: off, files: off }, ..Default::default() };
+                                let policy = SharePolicy { text: permitted, images: permitted, files: permitted };
+                                assert_eq!(size_limit_enabled(&net, policy, sub), !sub && (images || files) && permitted && !off);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn turning_off_is_local_and_never_requests_authentication() {
         for item in [ShareItem::Images, ShareItem::Files] {
             for sub in [false, true] {
                 let mut net = NetConfig { share_images: true, share_files: true,
-                    policy: SharePolicy { images: true, files: true }, ..Default::default() };
+                    policy: SharePolicy { text: false, images: true, files: true }, ..Default::default() };
                 let policy = net.policy;
                 assert_eq!(change_share_switch(&mut net, policy, sub, item, false), None);
                 assert_eq!(net.policy, policy);
@@ -576,9 +639,9 @@ mod share_switch_tests {
         for item in [ShareItem::Images, ShareItem::Files] {
             for sub in [false, true] {
                 for allowed in [false, true] {
-                    let mut net = NetConfig { local_off: SharePolicy { images: true, files: true }, ..Default::default() };
+                    let mut net = NetConfig { local_off: SharePolicy { text: false, images: true, files: true }, ..Default::default() };
                     let before = toml::to_string(&net).unwrap();
-                    let policy = SharePolicy { images: allowed, files: allowed };
+                    let policy = SharePolicy { text: false, images: allowed, files: allowed };
                     let wanted = change_share_switch(&mut net, policy, sub, item, true).unwrap();
                     let mut expected = policy;
                     item.set(&mut expected, true);
@@ -596,9 +659,9 @@ mod share_switch_tests {
                 for success in [false, true] {
                     for allowed in [false, true] {
                         let mut net = NetConfig { share_images: false, share_files: false,
-                            local_off: SharePolicy { images: true, files: true }, ..Default::default() };
+                            local_off: SharePolicy { text: false, images: true, files: true }, ..Default::default() };
                         let before = toml::to_string(&net).unwrap();
-                        let policy = SharePolicy { images: allowed, files: allowed };
+                        let policy = SharePolicy { text: false, images: allowed, files: allowed };
                         let mut enabled = SharePolicy::default();
                         item.set(&mut enabled, true);
                         complete_share_request(&mut net, policy, sub, enabled, success);

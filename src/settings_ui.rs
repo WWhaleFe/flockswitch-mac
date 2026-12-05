@@ -542,6 +542,7 @@ struct SettingsApp {
     size_guard: SizeGuard,
     /// "Load settings…" is open: the files to choose from.
     backup_picker: Option<BackupPicker>,
+    received_folder_picker: Option<ReceivedFolderPicker>,
     /// What the last save or load did, and whether it went well.
     backup_note: Option<(String, bool)>,
     /// Save was refused: the folder is full (`backup::MAX_SAVED`).
@@ -582,6 +583,22 @@ impl BackupManager {
 
 /// The file picker of "Load settings…": the saved files, newest first, the one chosen
 /// (waiting for its confirmation) and why it could not be loaded.
+struct ReceivedFolderPicker {
+    directory: std::path::PathBuf,
+    typed: String,
+    error: Option<String>,
+}
+
+impl ReceivedFolderPicker {
+    fn path(&self) -> Option<std::path::PathBuf> {
+        let typed = self.typed.trim();
+        let path = if typed == "~" { dirs::home_dir() }
+            else if let Some(rest) = typed.strip_prefix("~/") { dirs::home_dir().map(|h| h.join(rest)) }
+            else { Some(std::path::PathBuf::from(typed)) };
+        path.filter(|p| p.is_absolute())
+    }
+}
+
 struct BackupPicker {
     files: Vec<backup::Saved>,
     chosen: Option<usize>,
@@ -734,6 +751,7 @@ impl SettingsApp {
             color_draft: None,
             size_guard: SizeGuard::default(),
             backup_picker: None,
+            received_folder_picker: None,
             backup_note: None,
             backup_full: false,
             backup_count: 0,
@@ -751,6 +769,7 @@ impl SettingsApp {
             return app;
         }
         app.refresh();
+        ctx.set_theme(app.cfg.theme.preference());
         if show_update || app.cfg.check_updates {
             app.check_update(ctx);
         }
@@ -912,6 +931,7 @@ impl SettingsApp {
         if self.last_refresh.elapsed() >= REFRESH {
             self.refresh();
         }
+        if self.shots.is_none() { ctx.set_theme(self.cfg.theme.preference()); }
         self.poll_network();
         self.poll_share_policy();
         // The menu-bar app knows of a newer version: look it up here too, so that "Update
@@ -936,6 +956,7 @@ impl SettingsApp {
         let modal = self.edge_confirm
             || self.haptics_dialog.is_some()
             || self.backup_picker.is_some()
+            || self.received_folder_picker.is_some()
             || self.backup_manager.is_some()
             || self.net_port_confirm.is_some();
 
@@ -989,6 +1010,7 @@ impl SettingsApp {
         self.haptics_window(&ctx, t);
         self.edge_confirm_window(&ctx, t, p);
         self.backup_window(&ctx, t, p);
+        self.received_folder_window(&ctx, t, p);
         self.backup_manager_window(&ctx, t, p);
     }
 
@@ -1437,6 +1459,13 @@ impl SettingsApp {
             if labeled_row(ui, p, t.language, 210.0, ROW_SMALL, |ui| segmented(ui, p, "language", &mut chosen, &choices, SEG_SMALL)) {
                 language = chosen.to_string();
                 self.apply(|c| c.language = language);
+            }
+            divider(ui, p);
+            let mut theme = self.cfg.theme;
+            let choices = [(crate::config::Theme::System, t.theme_system), (crate::config::Theme::Light, t.theme_light), (crate::config::Theme::Dark, t.theme_dark)];
+            if labeled_row(ui, p, t.theme, 250.0, ROW_SMALL, |ui| segmented(ui, p, "theme", &mut theme, &choices, SEG_SMALL)) {
+                self.apply(|c| c.theme = theme);
+                ui.ctx().set_theme(self.cfg.theme.preference());
             }
             if let Some(al) = self.autostart.as_ref() {
                 divider(ui, p);
@@ -3541,7 +3570,7 @@ mod tests {
         assert_eq!(groups.iter().map(|g| g.0).collect::<Vec<_>>(), ["네트워크", "로지텍", "앱"]);
         assert_eq!(
             groups[0].1.iter().map(|p| p.1).collect::<Vec<_>>(),
-            ["연결과 배치", "넘기기", "키보드", "클립보드", "이 컴퓨터"]
+            ["연결과 배치", "넘기기", "키보드", "클립보드·파일", "이 컴퓨터"]
         );
         assert_eq!(groups[1].1.iter().map(|p| p.1).collect::<Vec<_>>(), ["버튼 전환", "단축키 전환", "모서리 전환", "장치"]);
         assert_eq!(groups[2].1.iter().map(|p| p.1).collect::<Vec<_>>(), ["효과", "일반"]);
@@ -3679,6 +3708,48 @@ mod tests {
                     }
                 }
             }
+        }
+        for sub in [false, true] {
+            app.cfg.network.role = if sub { flock_net::Role::Sub } else { flock_net::Role::Master };
+            app.share_policy = flock_net::SharePolicy { text: true, images: true, files: true };
+            for lang in ["ko", "en"] {
+                crate::i18n::set_language(lang);
+                let mut expected: Option<f32> = None;
+                for bits in 0..16 {
+                    app.cfg.network.share_clipboard = bits & 1 != 0;
+                    app.cfg.network.share_images = bits & 2 != 0;
+                    app.cfg.network.share_files = bits & 4 != 0;
+                    app.cfg.network.local_off = flock_net::SharePolicy {
+                        text: bits & 1 == 0, images: bits & 2 == 0, files: bits & 4 == 0,
+                    };
+                    app.cfg.network.image_as_file = bits & 8 != 0;
+                    let mut height = 0.0;
+                    for _ in 0..3 {
+                        let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
+                            app.clip_page(ui, texts(), Palette::new(true));
+                            height = ui.min_rect().height();
+                        });
+                        output.textures_delta.clear();
+                    }
+                    if let Some(expected) = expected {
+                        assert!((height - expected).abs() < 0.5, "Clipboard height changed: {lang}/sub={sub}/bits={bits}: {expected} -> {height}");
+                    } else { expected = Some(height); }
+                }
+            }
+        }
+        for lang in ["ko", "en"] {
+            crate::i18n::set_language(lang);
+            app.received_folder_picker = Some(ReceivedFolderPicker {
+                directory: home.clone(), typed: home.display().to_string(), error: None,
+            });
+            for _ in 0..3 {
+                let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |_| {
+                    app.received_folder_window(&ctx, texts(), Palette::new(true));
+                });
+                output.textures_delta.clear();
+                assert!(!output.shapes.iter().any(|s| shape_text_has(&s.shape, "clash")));
+            }
+            app.received_folder_picker = None;
         }
         app.keys_cmp = true;
         let _ = std::fs::remove_dir_all(&home);
