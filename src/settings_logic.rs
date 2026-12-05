@@ -6,6 +6,52 @@ use flock_net::keymap::{self, map_modifier};
 use flock_net::layout::{self, Cell, COLS, ROWS};
 use flock_net::{DirRules, HangulKey, ModMode, NetConfig, Os};
 
+/// The local image or file switch, independent of the master's snapshot.
+#[derive(Clone, Copy)]
+pub enum ShareItem { Images, Files }
+
+impl ShareItem {
+    fn get(self, policy: flock_net::SharePolicy) -> bool {
+        match self { Self::Images => policy.images, Self::Files => policy.files }
+    }
+
+    fn set(self, policy: &mut flock_net::SharePolicy, value: bool) {
+        match self { Self::Images => policy.images = value, Self::Files => policy.files = value }
+    }
+
+    fn set_shared(self, net: &mut NetConfig, value: bool) {
+        match self { Self::Images => net.share_images = value, Self::Files => net.share_files = value }
+    }
+}
+
+pub fn share_switch_on(net: &NetConfig, policy: flock_net::SharePolicy, sub: bool, item: ShareItem) -> bool {
+    let shared = match item { ShareItem::Images => net.share_images, ShareItem::Files => net.share_files };
+    (sub || shared) && item.get(policy) && !item.get(net.local_off)
+}
+
+/// Turning on always requests authentication, even for an existing allowance.
+/// Turning off only changes this computer's settings and needs no request.
+pub fn change_share_switch(net: &mut NetConfig, policy: flock_net::SharePolicy, sub: bool, item: ShareItem, on: bool) -> Option<flock_net::SharePolicy> {
+    if on {
+        let mut wanted = policy;
+        item.set(&mut wanted, true);
+        Some(wanted)
+    } else {
+        item.set(&mut net.local_off, true);
+        if !sub { item.set_shared(net, false); }
+        None
+    }
+}
+
+pub fn complete_share_request(net: &mut NetConfig, policy: flock_net::SharePolicy, sub: bool, enabled: flock_net::SharePolicy, success: bool) {
+    for item in [ShareItem::Images, ShareItem::Files] {
+        if success && item.get(enabled) && item.get(policy) {
+            item.set(&mut net.local_off, false);
+            if !sub { item.set_shared(net, true); }
+        }
+    }
+}
+
 // ---- Layout map ------------------------------------------------------------------
 
 /// The grid as it is now: the master's own layout (the master in it), or the one the
@@ -478,5 +524,97 @@ mod tests {
         assert_eq!(bottom_row(Os::Mac), [0, 2, 3]);
         assert_eq!(bottom_row(Os::Windows), [0, 3, 2]);
         assert!(has_hanja(Os::Mac) && !has_hanja(Os::Android));
+    }
+}
+
+#[cfg(test)]
+mod share_switch_tests {
+    use super::*;
+    use flock_net::SharePolicy;
+
+    #[test]
+    fn shown_state_uses_local_permission_and_only_the_masters_share_flag() {
+        for item in [ShareItem::Images, ShareItem::Files] {
+            for sub in [false, true] {
+                for shared in [false, true] {
+                    for allowed in [false, true] {
+                        for off in [false, true] {
+                            let mut net = NetConfig::default();
+                            item.set_shared(&mut net, shared);
+                            item.set(&mut net.local_off, off);
+                            let mut policy = SharePolicy::default();
+                            item.set(&mut policy, allowed);
+                            assert_eq!(share_switch_on(&net, policy, sub, item), (sub || shared) && allowed && !off);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn turning_off_is_local_and_never_requests_authentication() {
+        for item in [ShareItem::Images, ShareItem::Files] {
+            for sub in [false, true] {
+                let mut net = NetConfig { share_images: true, share_files: true,
+                    policy: SharePolicy { images: true, files: true }, ..Default::default() };
+                let policy = net.policy;
+                assert_eq!(change_share_switch(&mut net, policy, sub, item, false), None);
+                assert_eq!(net.policy, policy);
+                assert!(item.get(net.local_off));
+                assert!(!share_switch_on(&net, policy, sub, item));
+                assert_eq!(net.share_images, sub || matches!(item, ShareItem::Files));
+                assert_eq!(net.share_files, sub || matches!(item, ShareItem::Images));
+                assert_eq!(net.local_off.images, matches!(item, ShareItem::Images));
+                assert_eq!(net.local_off.files, matches!(item, ShareItem::Files));
+            }
+        }
+    }
+
+    #[test]
+    fn turning_on_always_requests_and_does_not_change_settings() {
+        for item in [ShareItem::Images, ShareItem::Files] {
+            for sub in [false, true] {
+                for allowed in [false, true] {
+                    let mut net = NetConfig { local_off: SharePolicy { images: true, files: true }, ..Default::default() };
+                    let before = toml::to_string(&net).unwrap();
+                    let policy = SharePolicy { images: allowed, files: allowed };
+                    let wanted = change_share_switch(&mut net, policy, sub, item, true).unwrap();
+                    let mut expected = policy;
+                    item.set(&mut expected, true);
+                    assert_eq!(wanted, expected);
+                    assert_eq!(toml::to_string(&net).unwrap(), before);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn completion_enables_only_the_requested_item_after_success_and_readback() {
+        for item in [ShareItem::Images, ShareItem::Files] {
+            for sub in [false, true] {
+                for success in [false, true] {
+                    for allowed in [false, true] {
+                        let mut net = NetConfig { share_images: false, share_files: false,
+                            local_off: SharePolicy { images: true, files: true }, ..Default::default() };
+                        let before = toml::to_string(&net).unwrap();
+                        let policy = SharePolicy { images: allowed, files: allowed };
+                        let mut enabled = SharePolicy::default();
+                        item.set(&mut enabled, true);
+                        complete_share_request(&mut net, policy, sub, enabled, success);
+                        if success && allowed {
+                            assert!(!item.get(net.local_off));
+                            assert!(share_switch_on(&net, policy, sub, item));
+                            assert_eq!(net.share_images, !sub && matches!(item, ShareItem::Images));
+                            assert_eq!(net.share_files, !sub && matches!(item, ShareItem::Files));
+                            assert_eq!(net.local_off.images, matches!(item, ShareItem::Files));
+                            assert_eq!(net.local_off.files, matches!(item, ShareItem::Images));
+                        } else {
+                            assert_eq!(toml::to_string(&net).unwrap(), before);
+                        }
+                    }
+                }
+            }
+        }
     }
 }

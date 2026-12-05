@@ -5,13 +5,11 @@ use std::sync::atomic::{AtomicU8, Ordering};
 pub struct Texts {
     pub clip_share_images: &'static str,
     pub clip_share_files: &'static str,
-    pub clip_admin_needed: &'static str,
-    pub clip_admin: &'static str,
-    pub clip_admin_help: &'static str,
-    pub clip_allowed: &'static str,
-    pub clip_denied: &'static str,
-    pub clip_allow: &'static str,
-    pub clip_revoke: &'static str,
+    pub clip_share_images_help: &'static str,
+    pub clip_share_files_help: &'static str,
+    pub clip_share_images_sub_help: &'static str,
+    pub clip_share_files_sub_help: &'static str,
+    pub clip_share_auth_help: &'static str,
     pub clip_off: &'static str,
     pub clip_admin_prompt: &'static str,
     pub keys_sync_input_mode: &'static str,
@@ -882,13 +880,11 @@ const KO: Texts = Texts {
     keys_sc_note: "보조키 기준이 '기능 기준'(기본)이면 지금 손에 있는 키보드의 운영체제 단축키를 그대로 누르세요. 상대 운영체제의 같은 기능으로 바뀌어 갑니다(예: Mac 키보드로 Windows를 쓸 때 ⌘C는 Ctrl+C, Windows 키보드로 Mac을 쓸 때 Ctrl+C는 ⌘C). '자리 기준'이면 키 자리가 그대로 가므로 받는 쪽 운영체제의 단축키를 누릅니다. 맞지 않는 키는 키보드 페이지의 대응표에서 운영체제 쌍과 방향마다 직접 바꿀 수 있습니다",
     clip_share_images: "이미지 공유",
     clip_share_files: "파일 공유",
-    clip_admin_needed: "이 컴퓨터 관리자의 허용이 필요합니다",
-    clip_admin: "관리자 허용",
-    clip_admin_help: "이 컴퓨터에만 적용됩니다. 바꾸려면 관리자 암호가 필요합니다.",
-    clip_allowed: "허용됨",
-    clip_denied: "허용 안 됨",
-    clip_allow: "허용",
-    clip_revoke: "허용 취소",
+    clip_share_images_help: "복사한 이미지도 커서를 따라 보냅니다.",
+    clip_share_files_help: "복사한 파일과 폴더도 커서를 따라 보냅니다.",
+    clip_share_images_sub_help: "이 컴퓨터에서 이미지를 주고받습니다. 마스터에서도 켜져 있어야 합니다.",
+    clip_share_files_sub_help: "이 컴퓨터에서 파일을 주고받습니다. 마스터에서도 켜져 있어야 합니다.",
+    clip_share_auth_help: "켤 때 관리자 암호가 필요하고, 끌 때는 바로 꺼집니다.",
     clip_off: "꺼짐",
     clip_admin_prompt: "flockswitch가 이 컴퓨터의 이미지·파일 공유 허용을 바꾸려고 합니다.",
     keys_sync_input_mode: "컴퓨터를 옮겨도 한/영 유지",
@@ -1361,13 +1357,11 @@ const EN: Texts = Texts {
     keys_sc_note: "With the modifier mapping on 'By function' (the default), press the shortcuts of the system your keyboard belongs to: they arrive as the same function on the other system (with a Mac keyboard on Windows, ⌘C becomes Ctrl+C; with a Windows keyboard on a Mac, Ctrl+C becomes ⌘C). On 'By position' the keys keep their place, so press the receiving system's shortcuts. Any key that does not suit you can be changed in the mapping table on the Keyboard page, for each pair of systems and direction",
     clip_share_images: "Share images",
     clip_share_files: "Share files",
-    clip_admin_needed: "Needs this computer's administrator to allow it",
-    clip_admin: "Administrator permission",
-    clip_admin_help: "Applies to this computer only. Changing it needs an administrator password.",
-    clip_allowed: "Allowed",
-    clip_denied: "Not allowed",
-    clip_allow: "Allow",
-    clip_revoke: "Revoke",
+    clip_share_images_help: "Copied images go along with the cursor.",
+    clip_share_files_help: "Copied files and folders go along with the cursor.",
+    clip_share_images_sub_help: "This computer sends and receives images. The master must have it on too.",
+    clip_share_files_sub_help: "This computer sends and receives files. The master must have it on too.",
+    clip_share_auth_help: "Turning on needs an administrator password; turning off is immediate.",
     clip_off: "Off",
     clip_admin_prompt: "flockswitch wants to change whether this computer allows sharing images and files.",
     keys_sync_input_mode: "Keep Korean/English when moving",
@@ -1467,7 +1461,7 @@ mod tests {
     #[test]
     fn no_text_has_an_em_dash_or_a_stray_placeholder() {
         for t in [&KO, &EN] {
-            for text in [t.clip_share_images, t.clip_share_files, t.clip_admin_needed, t.clip_admin, t.clip_admin_help, t.clip_allowed, t.clip_denied, t.clip_allow, t.clip_revoke, t.clip_off, t.clip_admin_prompt, t.keys_sync_input_mode, t.keys_sync_input_mode_help, t.status_this, t.status_master, t.keys_hsrc, t.keys_table_help, t.layout_direct, t.update_new_help, t.clip_upto] {
+            for text in [t.clip_share_images, t.clip_share_files, t.clip_share_images_help, t.clip_share_files_help, t.clip_share_images_sub_help, t.clip_share_files_sub_help, t.clip_share_auth_help, t.clip_off, t.clip_admin_prompt, t.keys_sync_input_mode, t.keys_sync_input_mode_help, t.status_this, t.status_master, t.keys_hsrc, t.keys_table_help, t.layout_direct, t.update_new_help, t.clip_upto] {
                 assert!(!text.contains('\u{2014}'));
                 assert!(!text.contains("{}"));
                 assert!(!text.is_empty());

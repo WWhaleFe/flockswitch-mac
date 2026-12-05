@@ -4,9 +4,9 @@
 
 ## Administrator permission for image and file sharing
 
-Image and file sharing starts off. In Settings > Clipboard > Administrator permission, this computer's administrator can allow each item with an administrator password; then turn on its sharing switch. Permission is local to each computer, including subs. Text sharing is unchanged. Existing users need to allow image and file sharing again after updating to 2.8.0.
+Image and file sharing starts off. In Settings > Clipboard, each has one switch. Turning one on always asks for this computer's administrator password, even if it was allowed before. Turning it off is immediate and needs no password; the administrator's record stays in place, and the app asks again on the next turn-on. The separate administrator card has been removed. Each computer, including a sub, controls its own switches; the master must also have sharing enabled. Text sharing is unchanged.
 
-IT administrators can allow both items without the app using the commands below. Set either value to `false` to deny it. The folder and `policy.toml` must be root-owned and not writable by group or others (folder 755, file 644).
+IT administrators can allow both items without the app using the commands below. Set either value to `false` to deny it. The folder and `policy.toml` must be root-owned and not writable by group or others (folder 755, file 644). To revoke the administrator record, set the relevant value to `false` using the same commands, or remove `policy.toml` with administrator privileges.
 
 ```sh
 sudo mkdir -p "/Library/Application Support/flockswitch"
