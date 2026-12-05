@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.9.0 - 2026-12-05
+
+- Image and file sharing each have one switch on the Clipboard page, including on subs. The separate administrator permission card has been removed.
+- Turning either switch on always asks for this computer's administrator password. Turning it off is immediate and needs no password. The administrator's record stays in place when turned off; the app asks again on the next turn-on. IT administrators can revoke the record using the same policy file commands as before.
+
 ## 2.8.0 - 2026-12-04
 
 - Korean/English mode now follows you: the computer the cursor moves to switches to the mode of the one it left (Mac, Windows, Linux with fcitx5, Android). Find the setting on the Keyboard page; it is on by default.
