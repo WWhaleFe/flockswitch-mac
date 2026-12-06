@@ -7,7 +7,7 @@ use flock_net::{keymap, InputEvent, MouseButton, NetConfig, Os, Platform, Rect, 
 use serde_json::{json, Value};
 use std::{
     ffi::c_void,
-    path::PathBuf,
+    path::{Path, PathBuf},
     ptr::null_mut,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -817,7 +817,25 @@ struct CaptureThread {
     handle: JoinHandle<()>,
 }
 extern "C" {
+    fn fs_pick_folder(start: *const std::ffi::c_char, message: *const std::ffi::c_char, prompt: *const std::ffi::c_char) -> *mut std::ffi::c_char;
+    fn fs_free_string(s: *mut std::ffi::c_char);
     fn fs_clipboard_image_and_file(png: *const u8, length: usize, path: *const std::ffi::c_char) -> bool;
+}
+
+/// Opens the native folder panel and returns the chosen directory, if any.
+pub fn pick_folder(start: Option<&Path>, message: &str, prompt: &str) -> Option<PathBuf> {
+    use std::{ffi::{CStr, CString, OsString}, os::unix::ffi::{OsStrExt, OsStringExt}};
+
+    let start = start.and_then(|path| CString::new(path.as_os_str().as_bytes()).ok());
+    let message = CString::new(message).ok()?;
+    let prompt = CString::new(prompt).ok()?;
+    unsafe {
+        let selected = fs_pick_folder(start.as_ref().map_or(std::ptr::null(), |s| s.as_ptr()), message.as_ptr(), prompt.as_ptr());
+        if selected.is_null() { return None; }
+        let path = PathBuf::from(OsString::from_vec(CStr::from_ptr(selected).to_bytes().to_vec()));
+        fs_free_string(selected);
+        Some(path)
+    }
 }
 
 #[derive(Default)]

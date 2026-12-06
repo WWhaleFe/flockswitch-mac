@@ -1,7 +1,9 @@
-// AppKit bridges for the Trash and combined image/file clipboard items.
+// AppKit bridges for folder selection, the Trash and combined image/file clipboard items.
 
 #import <AppKit/AppKit.h>
 #include <stdbool.h>
+#include <stdlib.h>
+#include <string.h>
 
 /// Moves the file at `path` (UTF-8) to the Trash of its volume. False when that cannot
 /// be done, for example on a volume without a Trash.
@@ -39,4 +41,40 @@ bool fs_clipboard_image_and_file(const unsigned char *png, size_t length, const 
         [board clearContents];
         return [board writeObjects:@[item]];
     }
+}
+
+// AppKit panels must run on the main thread, including calls from other adapters.
+char *fs_pick_folder(const char *start, const char *message, const char *prompt) {
+    if (!NSThread.isMainThread) {
+        __block char *result = NULL;
+        dispatch_sync(dispatch_get_main_queue(), ^{
+            result = fs_pick_folder(start, message, prompt);
+        });
+        return result;
+    }
+    @autoreleasepool {
+        if (@available(macOS 14.0, *)) {
+            [NSApp activate];
+        } else {
+            [NSApp activateIgnoringOtherApps:YES];
+        }
+        NSOpenPanel *panel = NSOpenPanel.openPanel;
+        panel.canChooseDirectories = YES;
+        panel.canChooseFiles = NO;
+        panel.allowsMultipleSelection = NO;
+        panel.canCreateDirectories = YES;
+        panel.message = message ? [NSString stringWithUTF8String:message] : @"";
+        panel.prompt = prompt ? [NSString stringWithUTF8String:prompt] : @"";
+        NSString *path = start ? [NSFileManager.defaultManager stringWithFileSystemRepresentation:start length:strlen(start)] : nil;
+        if (path && [NSFileManager.defaultManager fileExistsAtPath:path]) {
+            panel.directoryURL = [NSURL fileURLWithPath:path];
+        }
+        if ([panel runModal] != NSModalResponseOK) return NULL;
+        const char *selected = panel.URL.fileSystemRepresentation;
+        return selected ? strdup(selected) : NULL;
+    }
+}
+
+void fs_free_string(char *s) {
+    free(s);
 }
