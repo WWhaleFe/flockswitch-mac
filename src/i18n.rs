@@ -3,11 +3,7 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 
 pub struct Texts {
-    pub clip_folder_browse: &'static str,
-    pub clip_folder_parent: &'static str,
-    pub clip_folder_home: &'static str,
     pub clip_folder_choose: &'static str,
-    pub clip_folder_absolute: &'static str,
 
     pub clip_share_text_sub_help: &'static str,
     pub clip_image_as_file: &'static str,
@@ -776,11 +772,7 @@ const KO: Texts = Texts {
     theme_system: "시스템",
     theme_light: "라이트",
     theme_dark: "다크",
-    clip_folder_browse: "이동",
-    clip_folder_parent: "상위 폴더",
-    clip_folder_home: "홈 폴더",
-    clip_folder_choose: "이 폴더 선택",
-    clip_folder_absolute: "절대 경로나 ~/로 시작하는 경로를 입력하세요.",
+    clip_folder_choose: "선택",
     nav_clip: "클립보드·파일",
     nav_buttons: "버튼 전환",
     nav_hotkeys: "단축키 전환",
@@ -1259,11 +1251,7 @@ const EN: Texts = Texts {
     theme_system: "System",
     theme_light: "Light",
     theme_dark: "Dark",
-    clip_folder_browse: "Go",
-    clip_folder_parent: "Parent folder",
-    clip_folder_home: "Home folder",
-    clip_folder_choose: "Choose this folder",
-    clip_folder_absolute: "Enter an absolute path or a path starting with ~/.",
+    clip_folder_choose: "Choose",
     nav_clip: "Clipboard & files",
     nav_buttons: "Button switching",
     nav_hotkeys: "Shortcut switching",

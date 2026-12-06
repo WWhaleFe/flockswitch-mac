@@ -671,80 +671,6 @@ impl SettingsApp {
         }
     }
 
-    /// Uses the same egui modal mechanism as the settings backup picker.
-    pub(super) fn received_folder_window(&mut self, ctx: &egui::Context, t: &Texts, p: Palette) {
-        let Some(mut picker) = self.received_folder_picker.take() else { return };
-        let (mut close, mut choose) = (false, false);
-        let mut navigate = None;
-        let frame = egui::Frame::new().fill(p.bg).stroke(Stroke::new(1.0, p.border))
-            .corner_radius(16).inner_margin(Margin::same(18)).shadow(ctx.global_style().visuals.window_shadow);
-        let response = egui::Modal::new(egui::Id::unique("received-folder-picker")).frame(frame).show(ctx, |ui| {
-            ui.set_width(480.0);
-            ui.label(RichText::new(t.clip_folder).font(bold(16.0)).color(p.text));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                let edit = ui.add(egui::TextEdit::singleline(&mut picker.typed).desired_width(360.0));
-                if button_small(ui, p, t.clip_folder_browse).clicked()
-                    || edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                    if let Some(path) = picker.path() { navigate = Some(path); }
-                    else { picker.error = Some(t.clip_folder_absolute.into()); }
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.add_enabled_ui(picker.directory.parent().is_some(), |ui| {
-                    if button_small(ui, p, t.clip_folder_parent).clicked() {
-                        navigate = picker.directory.parent().map(std::path::Path::to_path_buf);
-                    }
-                });
-                if let Some(home) = dirs::home_dir() {
-                    if button_small(ui, p, t.clip_folder_home).clicked() { navigate = Some(home); }
-                }
-            });
-            let entries = std::fs::read_dir(&picker.directory);
-            match entries {
-                Ok(entries) => {
-                    let mut folders: Vec<_> = entries.flatten().map(|entry| entry.path()).filter(|path| path.is_dir()).collect();
-                    folders.sort();
-                    egui::ScrollArea::vertical().id_salt("received-folder-list").max_height(240.0).show(ui, |ui| {
-                        for folder in folders {
-                            let name = folder.file_name().unwrap_or_default().to_string_lossy();
-                            if ui.selectable_label(false, name.as_ref()).clicked() { navigate = Some(folder); }
-                        }
-                    });
-                }
-                Err(error) => { ui.label(RichText::new(error.to_string()).size(13.0).color(p.red)); }
-            }
-            if let Some(error) = &picker.error { ui.label(RichText::new(error).size(13.0).color(p.red)); }
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                close = button(ui, p, t.cancel, ButtonKind::Plain).clicked();
-                choose = button(ui, p, t.clip_folder_choose, ButtonKind::Primary).clicked();
-            });
-        });
-        if let Some(directory) = navigate {
-            picker.typed = directory.display().to_string();
-            picker.directory = directory;
-            picker.error = None;
-        }
-        if choose && picker.path().is_none() {
-            picker.error = Some(t.clip_folder_absolute.into());
-            choose = false;
-        }
-        if choose {
-            picker.directory = picker.path().expect("validated folder path");
-            match std::fs::create_dir_all(&picker.directory) {
-                Ok(()) => {
-                    let directory = picker.directory.clone();
-                    self.apply(|c| c.network.received_dir = Some(directory));
-                    close = self.error.is_none();
-                    if !close { picker.error = self.error.clone(); }
-                }
-                Err(error) => picker.error = Some(error.to_string()),
-            }
-        }
-        if !close && !response.should_close() { self.received_folder_picker = Some(picker); }
-    }
-
     pub(super) fn clip_page(&mut self, ui: &mut Ui, t: &Texts, p: Palette) {
         let mut net = self.cfg.network.clone();
         net.policy = self.share_policy;
@@ -835,10 +761,13 @@ impl SettingsApp {
             labeled_row_help(ui, p, t.clip_folder, Some(&path), 300.0, |ui| {
                 ui.horizontal(|ui| {
                     if button_small(ui, p, t.clip_folder_change).clicked() && self.shots.is_none() {
-                        let directory = folder.clone().or_else(dirs::home_dir).unwrap_or_else(|| std::path::PathBuf::from("/"));
-                        self.received_folder_picker = Some(ReceivedFolderPicker {
-                            typed: directory.display().to_string(), directory, error: None,
-                        });
+                        let start = folder.clone().filter(|path| path.is_dir()).or_else(dirs::home_dir);
+                        if let Some(directory) = crate::net::pick_folder(start.as_deref(), t.clip_folder, t.clip_folder_choose) {
+                            match std::fs::create_dir_all(&directory) {
+                                Ok(()) => self.apply(|c| c.network.received_dir = Some(directory)),
+                                Err(error) => self.error = Some(error.to_string()),
+                            }
+                        }
                     }
                     if button_small(ui, p, t.backup_folder).clicked() { open = folder.clone(); }
                     ui.add_enabled_ui(net.received_dir.is_some(), |ui| {
