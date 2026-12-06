@@ -53,10 +53,14 @@ char *fs_pick_folder(const char *start, const char *message, const char *prompt)
         return result;
     }
     @autoreleasepool {
-        if (@available(macOS 14.0, *)) {
-            [NSApp activate];
+        // A selector check instead of @available, which needs a runtime helper the CI linker does not have.
+        if ([NSApp respondsToSelector:@selector(activate)]) {
+            [NSApp performSelector:@selector(activate)];
         } else {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
             [NSApp activateIgnoringOtherApps:YES];
+#pragma clang diagnostic pop
         }
         NSOpenPanel *panel = NSOpenPanel.openPanel;
         panel.canChooseDirectories = YES;
