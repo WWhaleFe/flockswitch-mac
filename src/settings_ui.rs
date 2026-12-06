@@ -542,7 +542,6 @@ struct SettingsApp {
     size_guard: SizeGuard,
     /// "Load settings…" is open: the files to choose from.
     backup_picker: Option<BackupPicker>,
-    received_folder_picker: Option<ReceivedFolderPicker>,
     /// What the last save or load did, and whether it went well.
     backup_note: Option<(String, bool)>,
     /// Save was refused: the folder is full (`backup::MAX_SAVED`).
@@ -583,22 +582,6 @@ impl BackupManager {
 
 /// The file picker of "Load settings…": the saved files, newest first, the one chosen
 /// (waiting for its confirmation) and why it could not be loaded.
-struct ReceivedFolderPicker {
-    directory: std::path::PathBuf,
-    typed: String,
-    error: Option<String>,
-}
-
-impl ReceivedFolderPicker {
-    fn path(&self) -> Option<std::path::PathBuf> {
-        let typed = self.typed.trim();
-        let path = if typed == "~" { dirs::home_dir() }
-            else if let Some(rest) = typed.strip_prefix("~/") { dirs::home_dir().map(|h| h.join(rest)) }
-            else { Some(std::path::PathBuf::from(typed)) };
-        path.filter(|p| p.is_absolute())
-    }
-}
-
 struct BackupPicker {
     files: Vec<backup::Saved>,
     chosen: Option<usize>,
@@ -751,7 +734,6 @@ impl SettingsApp {
             color_draft: None,
             size_guard: SizeGuard::default(),
             backup_picker: None,
-            received_folder_picker: None,
             backup_note: None,
             backup_full: false,
             backup_count: 0,
@@ -956,7 +938,6 @@ impl SettingsApp {
         let modal = self.edge_confirm
             || self.haptics_dialog.is_some()
             || self.backup_picker.is_some()
-            || self.received_folder_picker.is_some()
             || self.backup_manager.is_some()
             || self.net_port_confirm.is_some();
 
@@ -1010,7 +991,6 @@ impl SettingsApp {
         self.haptics_window(&ctx, t);
         self.edge_confirm_window(&ctx, t, p);
         self.backup_window(&ctx, t, p);
-        self.received_folder_window(&ctx, t, p);
         self.backup_manager_window(&ctx, t, p);
     }
 
@@ -3736,20 +3716,6 @@ mod tests {
                     } else { expected = Some(height); }
                 }
             }
-        }
-        for lang in ["ko", "en"] {
-            crate::i18n::set_language(lang);
-            app.received_folder_picker = Some(ReceivedFolderPicker {
-                directory: home.clone(), typed: home.display().to_string(), error: None,
-            });
-            for _ in 0..3 {
-                let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |_| {
-                    app.received_folder_window(&ctx, texts(), Palette::new(true));
-                });
-                output.textures_delta.clear();
-                assert!(!output.shapes.iter().any(|s| shape_text_has(&s.shape, "clash")));
-            }
-            app.received_folder_picker = None;
         }
         app.keys_cmp = true;
         let _ = std::fs::remove_dir_all(&home);
