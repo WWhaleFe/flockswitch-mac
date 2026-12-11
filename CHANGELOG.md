@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.10.2 - 2026-12-11
+
+- Korean/English switching from another computer works reliably with the Gureum input method. The Mac now presses Gureum's own Shift+Space, which takes effect in order with the keys typed after it. Selecting the input source directly took effect late, so keys typed right after it landed in the old mode and quick toggles went the wrong way.
+
 ## 2.10.1 - 2026-12-06
 
 - Change… for the received files folder opens the standard macOS folder panel.

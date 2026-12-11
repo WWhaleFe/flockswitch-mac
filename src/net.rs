@@ -676,6 +676,7 @@ extern "C" {
     fn fs_input_source_toggle();
     fn fs_input_source_is_korean() -> i32;
     fn fs_input_source_set(korean: i32);
+    fn fs_input_source_is_gureum() -> i32;
 }
 struct CapsMonitor(Ref);
 impl Drop for CapsMonitor { fn drop(&mut self) { unsafe { fs_caps_stop(self.0); } } }
@@ -1111,10 +1112,18 @@ impl Platform for MacPlatform {
                 InputEvent::Key { usage, down } => {
                     // While controlled, a Lang1 tap is the Korean/English toggle (what a 2.2
                     // controller's rule sends for a Mac): switch the input source directly and
-                    // drop the key up. Caps Lock (0x39) is a normal Caps Lock key.
+                    // drop the key up. Gureum gets its own Shift+Space instead, which it applies
+                    // in order with the keys after it. Caps Lock (0x39) is a normal Caps Lock key.
                     if usage == 0x90 {
                         if down {
-                            fs_input_source_toggle();
+                            if fs_input_source_is_gureum() == 1 {
+                                drop(s);
+                                for (usage, down) in [(0xe1, true), (0x2c, true), (0x2c, false), (0xe1, false)] {
+                                    self.inject(&InputEvent::Key { usage, down });
+                                }
+                            } else {
+                                fs_input_source_toggle();
+                            }
                         }
                         return;
                     }
