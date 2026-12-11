@@ -93,6 +93,21 @@ void fs_input_source_set(int korean) {
     });
 }
 
+// Gureum switches Korean/English with its own key (Shift+Space unless changed). That key goes
+// through the input method in order with the keys typed after it; a source selected with TIS
+// takes effect later, so keys typed right after it land in the old mode, and a quick second
+// switch reads the old mode and goes the wrong way.
+int fs_input_source_is_gureum(void) {
+    return on_main(^int{
+        TISInputSourceRef current = TISCopyCurrentKeyboardInputSource();
+        if (!current) return -1;
+        CFStringRef id = TISGetInputSourceProperty(current, kTISPropertyInputSourceID);
+        int result = id && CFStringHasPrefix(id, CFSTR("org.youknowone.inputmethod.Gureum")) ? 1 : 0;
+        CFRelease(current);
+        return result;
+    });
+}
+
 void fs_input_source_toggle(void) {
     on_main(^int{
         TISInputSourceRef current = TISCopyCurrentKeyboardInputSource();
